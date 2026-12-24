@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation as R
+
 from viewshift.camera import TEST12, TRAIN1, TRAIN3, TRAIN5, VIEW_SETS, V, look_at_point, orbit_pose
 
 
