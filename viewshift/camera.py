@@ -21,7 +21,7 @@ class ViewSpec:
     d_elevation_deg: float
 
 
-def V(az: int, el: int) -> ViewSpec:  # noqa: N802 - short constructor used in view tables
+def V(az: int, el: int) -> ViewSpec:
     return ViewSpec(f"az{az:+d}_el{el:+d}", float(az), float(el))
 
 
