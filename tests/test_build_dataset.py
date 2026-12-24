@@ -50,8 +50,9 @@ def test_write_episodes_roundtrip(tmp_path):
               state=rng.standard_normal((n, 8)).astype(np.float32),
               action=rng.standard_normal((n, 7)).astype(np.float32))
     root = tmp_path / "ds"
-    ds = LeRobotDataset.create(repo_id="local/test", fps=20, root=root, features=FEATURES,
-                               use_videos=True)
+    from viewshift.build_dataset import create_dataset
+
+    ds = create_dataset(root, "local/test", 20)
     write_episodes(ds, ep, TRAIN3, "pick up the bowl")
     ds.finalize()
 
@@ -62,3 +63,12 @@ def test_write_episodes_roundtrip(tmp_path):
     assert tuple(item["observation.state"].shape) == (8,)
     np.testing.assert_allclose(item["action"].numpy(), ep["action"][0], atol=1e-6)
     assert item["task"] == "pick up the bowl"
+    front = item["observation.images.front"].permute(1, 2, 0).numpy() * 255
+    assert np.abs(front - ep["front:az-40_el+0"][0]).mean() < 25  # noise frames: codec worst case
+
+
+def test_union_views_dedup():
+    from viewshift.build_dataset import union_views
+
+    names = [v.name for v in union_views(["TRAIN1", "TRAIN3", "TRAIN5"])]
+    assert len(names) == 5 and names[0] == "az+0_el+0" and len(set(names)) == 5
