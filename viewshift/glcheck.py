@@ -19,6 +19,9 @@ XML = """<mujoco><worldbody><light pos="0 0 3"/><geom type="plane" size="1 1 .1"
 
 
 def main() -> None:
+    from viewshift.gl import setup_gpu_egl
+
+    setup_gpu_egl()
     for k in ("MUJOCO_GL", "PYOPENGL_PLATFORM", "MUJOCO_EGL_DEVICE_ID", "CUDA_VISIBLE_DEVICES",
               "__EGL_VENDOR_LIBRARY_FILENAMES", "__EGL_VENDOR_LIBRARY_DIRS"):
         print(f"{k}={os.environ.get(k)}")

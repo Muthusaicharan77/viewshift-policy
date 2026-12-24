@@ -26,6 +26,7 @@ packages = ["viewshift"]
 [tool.pytest.ini_options]
 markers = ["sim: needs MuJoCo + LIBERO rendering (Kaggle only)"]
 testpaths = ["tests"]
+addopts = "-m 'not sim'"
 
 [tool.ruff]
 line-length = 100

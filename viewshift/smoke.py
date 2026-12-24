@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
+from viewshift.gl import assert_gpu_renderer, setup_gpu_egl
 from viewshift.libero_io import demo_files, download_demos, horizon_from_lengths, make_env
 
 SUITE = "libero_spatial"
@@ -49,6 +50,7 @@ def render_check() -> dict:
     obs = env.reset()
     img = obs["agentview_image"]
     out = {
+        "gl_renderer": assert_gpu_renderer(),
         "render_shape": list(img.shape), "render_std": float(img.std()),
         "obs_keys": sorted(obs.keys()),
         "control_freq": float(env.env.control_freq),
@@ -163,6 +165,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--data", type=Path, default=Path("/tmp/libero"))
     a = ap.parse_args()
+    setup_gpu_egl()
     a.out.mkdir(parents=True, exist_ok=True)
     report: dict = {}
     for key, fn in [
