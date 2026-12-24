@@ -1,0 +1,156 @@
+"""Re-render LIBERO demonstrations from moved cameras by replaying stored simulator states.
+
+Frames for every view come from the same observation path the evaluation uses
+(`observe` -> robosuite `_get_observations`), so training and test images match exactly.
+Actions are never replayed: each frame sets the recorded flattened MuJoCo state.
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import numpy as np
+
+from viewshift.camera import TEST12, ViewSpec, look_at_point, orbit_pose
+from viewshift.gl import setup_gpu_egl
+from viewshift.images import to_policy_image
+from viewshift.libero_io import obs_to_state
+
+CAMERA = "agentview"
+FRONT_KEY = f"{CAMERA}_image"
+WRIST_KEY = "robot0_eye_in_hand_image"
+
+
+def _robosuite_env(env):
+    return env.env if hasattr(env, "env") else env
+
+
+def base_camera(env) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(pos, quat_wxyz, target) of the agentview camera as defined in the loaded model.
+
+    target = where the optical axis meets the table plane (robosuite `table_offset` z if the env
+    has it, else the end-effector height at reset)."""
+    rs = _robosuite_env(env)
+    model = rs.sim.model
+    cid = model.camera_name2id(CAMERA)
+    if int(model.cam_bodyid[cid]) != 0:
+        raise RuntimeError("agentview camera is not attached to the world body")
+    pos = np.array(model.cam_pos[cid], dtype=float)
+    quat = np.array(model.cam_quat[cid], dtype=float)
+    offset = getattr(rs, "table_offset", None)
+    if offset is not None:
+        plane_z = float(np.asarray(offset)[2])
+    else:
+        plane_z = float(rs.sim.data.site_xpos[rs.robots[0].eef_site_id][2])
+    return pos, quat, look_at_point(pos, quat, plane_z)
+
+
+def apply_view(env, view: ViewSpec, base: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
+    """Move the agentview camera to `view` relative to `base` (from base_camera)."""
+    rs = _robosuite_env(env)
+    pos, quat, target = base
+    new_pos, new_quat = orbit_pose(pos, quat, target, view.d_azimuth_deg, view.d_elevation_deg)
+    cid = rs.sim.model.camera_name2id(CAMERA)
+    rs.sim.model.cam_pos[cid] = new_pos
+    rs.sim.model.cam_quat[cid] = new_quat
+    rs.sim.forward()
+
+
+def observe(env) -> dict:
+    """Fresh observation dict for the current simulator state and camera poses."""
+    return _robosuite_env(env)._get_observations(force_update=True)
+
+
+def load_demo_model(env, model_xml: str) -> None:
+    """Load the exact scene XML a demonstration was recorded in (as LIBERO's create_dataset.py)."""
+    from libero.libero.utils import utils as libero_utils
+
+    rs = _robosuite_env(env)
+    rs.reset()
+    rs.reset_from_xml_string(libero_utils.postprocess_model_xml(model_xml, {}))
+    rs.sim.reset()
+
+
+def rerender_demo(env, h5, demo_key: str, views: list[ViewSpec], task: str) -> dict:
+    """All frames of one demo from each view. Keys: front:<view.name> (T,H,W,3) uint8,
+    wrist (T,H,W,3) uint8, state (T,8) float32, action (T,7) float32, task str."""
+    grp = h5["data"][demo_key]
+    states = grp["states"][()]
+    actions = np.asarray(grp["actions"][()], dtype=np.float32)
+    load_demo_model(env, grp.attrs["model_file"])
+    base = base_camera(env)
+    rs = _robosuite_env(env)
+    fronts = {v.name: [] for v in views}
+    wrist, state = [], []
+    for s in states:
+        rs.sim.set_state_from_flattened(s)
+        rs.sim.forward()
+        for v in views:
+            apply_view(env, v, base)
+            fronts[v.name].append(to_policy_image(observe(env)[FRONT_KEY]))
+        apply_view(env, ViewSpec("base", 0.0, 0.0), base)
+        obs = observe(env)
+        wrist.append(to_policy_image(obs[WRIST_KEY]))
+        state.append(obs_to_state(obs))
+    out = {f"front:{n}": np.stack(f) for n, f in fronts.items()}
+    out.update(wrist=np.stack(wrist), state=np.stack(state), action=actions, task=task)
+    return out
+
+
+def preview_grid(env, h5, demo_key: str, views: list[ViewSpec], out_png: Path) -> None:
+    """First frame of a demo from every view, tiled with labels, saved as PNG."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    frames = rerender_demo_first_frame(env, h5, demo_key, views)
+    cols = 4
+    rows = int(np.ceil(len(views) / cols))
+    fig, axes = plt.subplots(rows, cols, figsize=(3 * cols, 3 * rows))
+    for ax in np.ravel(axes):
+        ax.axis("off")
+    for ax, v in zip(np.ravel(axes), views, strict=False):
+        ax.imshow(frames[v.name])
+        ax.set_title(v.name, fontsize=9)
+    fig.tight_layout()
+    fig.savefig(out_png, dpi=100)
+    plt.close(fig)
+
+
+def rerender_demo_first_frame(env, h5, demo_key: str, views: list[ViewSpec]) -> dict:
+    grp = h5["data"][demo_key]
+    load_demo_model(env, grp.attrs["model_file"])
+    base = base_camera(env)
+    rs = _robosuite_env(env)
+    rs.sim.set_state_from_flattened(grp["states"][0])
+    rs.sim.forward()
+    out = {}
+    for v in views:
+        apply_view(env, v, base)
+        out[v.name] = to_policy_image(observe(env)[FRONT_KEY])
+    return out
+
+
+def main() -> None:
+    import h5py
+
+    from viewshift.libero_io import demo_files, make_env
+
+    ap = argparse.ArgumentParser(description="Preview grid of TEST12 views for one demo.")
+    ap.add_argument("--data", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--suite", default="libero_spatial")
+    ap.add_argument("--task", type=int, default=0)
+    a = ap.parse_args()
+    setup_gpu_egl()
+    a.out.parent.mkdir(parents=True, exist_ok=True)
+    env = make_env(a.suite, a.task)
+    with h5py.File(demo_files(a.suite, a.data)[a.task], "r") as h:
+        preview_grid(env, h, "demo_0", TEST12, a.out)
+    env.close()
+
+
+if __name__ == "__main__":
+    main()
