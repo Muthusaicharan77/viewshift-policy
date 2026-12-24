@@ -23,3 +23,29 @@ def test_to_policy_image_contiguous():
 def test_to_policy_image_rejects_float():
     with pytest.raises(TypeError):
         to_policy_image(np.zeros((4, 4, 3), dtype=np.float32))
+
+
+def test_remap_asset_paths(tmp_path):
+    from viewshift.render import remap_asset_paths
+
+    (tmp_path / "stable_scanned_objects" / "bowl").mkdir(parents=True)
+    (tmp_path / "stable_scanned_objects" / "bowl" / "v.msh").write_bytes(b"")
+    xml = (
+        '<mujoco><asset>'
+        '<mesh file="/Users/x/libero-dev/chiliocosm/assets/stable_scanned_objects/bowl/v.msh"/>'
+        '<texture file="/keep/me.png"/><mesh name="no_file"/>'
+        '</asset></mujoco>'
+    )
+    out = remap_asset_paths(xml, tmp_path)
+    assert f'file="{tmp_path}/stable_scanned_objects/bowl/v.msh"' in out
+    assert 'file="/keep/me.png"' in out  # no "assets" segment: untouched
+
+
+def test_remap_asset_paths_missing_target_raises(tmp_path):
+    import pytest as _pytest
+
+    from viewshift.render import remap_asset_paths
+
+    xml = '<mujoco><asset><mesh file="/a/assets/nope/x.msh"/></asset></mujoco>'
+    with _pytest.raises(FileNotFoundError):
+        remap_asset_paths(xml, tmp_path)

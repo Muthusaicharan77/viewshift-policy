@@ -62,13 +62,37 @@ def observe(env) -> dict:
     return _robosuite_env(env)._get_observations(force_update=True)
 
 
+def remap_asset_paths(xml: str, assets_root: Path) -> str:
+    """Point mesh/texture files recorded on the dataset author's machine (".../assets/<rel>") at
+    <assets_root>/<rel>. Paths without an "assets" segment are left alone."""
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(xml)
+    asset = root.find("asset")
+    for elem in [] if asset is None else [*asset.iter("mesh"), *asset.iter("texture")]:
+        old = elem.get("file")
+        if old is None or Path(old).exists():
+            continue
+        parts = old.split("/")
+        if "assets" not in parts:
+            continue
+        rel = parts[len(parts) - 1 - parts[::-1].index("assets") + 1 :]
+        new = Path(assets_root).joinpath(*rel)
+        if not new.exists():
+            raise FileNotFoundError(f"{old} -> {new}")
+        elem.set("file", str(new))
+    return ET.tostring(root, encoding="unicode")
+
+
 def load_demo_model(env, model_xml: str) -> None:
     """Load the exact scene XML a demonstration was recorded in (as LIBERO's create_dataset.py)."""
+    from libero.libero import get_assets_path
     from libero.libero.utils import utils as libero_utils
 
     rs = _robosuite_env(env)
     rs.reset()
-    rs.reset_from_xml_string(libero_utils.postprocess_model_xml(model_xml, {}))
+    xml = libero_utils.postprocess_model_xml(model_xml, {})
+    rs.reset_from_xml_string(remap_asset_paths(xml, Path(get_assets_path())))
     rs.sim.reset()
 
 
