@@ -41,3 +41,18 @@ Approved 2026-12-24, before any code. Anything outside this list is a new questi
 ## Open design choices handled by the spec
 - Test viewpoints: he approves the preview grid (T6).
 - Baseline below 70% base-view success: chunk sizes 20 and 100 tried once each, then stop and ask (T8).
+
+## Added 2026-12-24 (after the T6 preview)
+- **Test viewpoints:** TEST12 kept unchanged. The preview (tasks 0, 3, 6, 9) shows the scene's
+  wooden cabinet in the foreground at az-50 and az-60, hiding the gripper and most of the
+  workspace; every other test view is clear. These two are reported as their own "occluded" group.
+  - Headline metric: success pooled over the 9 clear held-out views (900 episodes per arm).
+  - Occluded group: az-50 and az-60 pooled (200 episodes per arm), reported next to it.
+  - The training view az-40 (TRAIN3, TRAIN5) is also partly occluded; kept as is.
+  - The cabinet stays in the scene (standard LIBERO, comparable with other work).
+- **Compute:** his instruction is "best results". No arm is cut for budget: Diffusion Policy trains
+  the full 60k steps (resumed from a checkpoint across two runs), and every arm gets all 1,200
+  evaluation episodes, run in GPU sessions (CPU-only sessions render on the CPU and are too slow).
+  Colab's free T4 is used next to Kaggle (Colab: 2 CPUs, so CPU-heavy steps run on Kaggle first).
+  This exceeds the 33 GPU-hour estimate; it spreads over more quota weeks. The cut order applies
+  only if he asks to stop.

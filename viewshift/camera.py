@@ -77,4 +77,8 @@ TEST12 = (
     + [V(a, 0) for a in (-60, -50, -30, -10, 10, 30, 50, 60)]
     + [V(0, 15), V(-30, 15), V(30, 15)]
 )
+# Held-out views split by visibility (preview 2026-12-24, docs/decisions.md): at az-50 and az-60
+# the scene's cabinet hides the gripper and workspace.
+OCCLUDED = [V(-50, 0), V(-60, 0)]
+HELDOUT_CLEAR = [v for v in TEST12 if v.name != "az+0_el+0" and v not in OCCLUDED]
 VIEW_SETS = {"TRAIN1": TRAIN1, "TRAIN3": TRAIN3, "TRAIN5": TRAIN5, "TEST12": TEST12}

@@ -80,3 +80,12 @@ def test_view_sets_disjoint():
     assert {v.name for v in TRAIN3} == {"az+0_el+0", "az-40_el+0", "az+40_el+0"}
     assert len(TRAIN5) == 5 and set(VIEW_SETS) == {"TRAIN1", "TRAIN3", "TRAIN5", "TEST12"}
     assert V(30, 15).name == "az+30_el+15"
+
+
+def test_view_groups():
+    from viewshift.camera import HELDOUT_CLEAR, OCCLUDED
+
+    assert len(HELDOUT_CLEAR) == 9 and len(OCCLUDED) == 2
+    names = {v.name for v in HELDOUT_CLEAR} | {v.name for v in OCCLUDED} | {"az+0_el+0"}
+    assert names == {v.name for v in TEST12}
+    assert {v.name for v in OCCLUDED} == {"az-50_el+0", "az-60_el+0"}

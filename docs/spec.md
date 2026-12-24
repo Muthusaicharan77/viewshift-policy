@@ -541,7 +541,9 @@ This likely spans two Kaggle quota weeks.
   for every arm (paired comparisons).
 - **Intervals:** Wilson 95% per cell; pooled cells pool episodes across their views. Arm-vs-A1
   differences: paired bootstrap (10,000 resamples over (view, task, init) units), 95% CI.
-- **Headline metric:** success on all 11 held-out views pooled (1,100 episodes).
+- **Headline metric:** success on the 9 clear held-out views pooled (900 episodes); the two
+  occluded views (az-50, az-60) are reported as their own group (200 episodes). Changed
+  2026-12-24 after the preview, see `docs/decisions.md`.
 - **Seeds:** one training seed per arm (stated in the README as a limit); optional extra seeds
   for A1 and the best arm.
 - **Edge:** latency on the Pi 5 at 1 and 4 threads, 50 warmup + 500 timed runs, batch 1;
