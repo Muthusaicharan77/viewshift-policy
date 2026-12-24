@@ -1,0 +1,24 @@
+# data and outputs
+data/
+outputs/
+*.hdf5
+*.h5
+*.mp4
+!docs/figures/*.gif
+# checkpoints over 50 MB stay on Kaggle
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.onnx
+!results/**/small/*
+# secrets
+.env
+kaggle.json
+*token*
+# python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
