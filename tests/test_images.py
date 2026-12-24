@@ -49,3 +49,9 @@ def test_remap_asset_paths_missing_target_raises(tmp_path):
     xml = '<mujoco><asset><mesh file="/a/assets/nope/x.msh"/></asset></mujoco>'
     with _pytest.raises(FileNotFoundError):
         remap_asset_paths(xml, tmp_path)
+
+
+def test_parse_views():
+    from viewshift.render import parse_views
+
+    assert [v.name for v in parse_views("-45,0;30,15")] == ["az-45_el+0", "az+30_el+15"]

@@ -157,23 +157,59 @@ def rerender_demo_first_frame(env, h5, demo_key: str, views: list[ViewSpec]) -> 
     return out
 
 
-def main() -> None:
+def parse_views(spec: str) -> list[ViewSpec]:
+    """'-45,0;-35,0;30,15' -> [V(-45,0), V(-35,0), V(30,15)]."""
+    from viewshift.camera import V
+
+    out = []
+    for part in spec.split(";"):
+        az, el = part.split(",")
+        out.append(V(int(az), int(el)))
+    return out
+
+
+def task_view_grid(suite: str, data: Path, tasks: list[int], views: list[ViewSpec],
+                   out_png: Path) -> None:
+    """First frame of demo_0 of each task (rows) from each view (columns)."""
     import h5py
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
     from viewshift.libero_io import demo_files, make_env
 
-    ap = argparse.ArgumentParser(description="Preview grid of TEST12 views for one demo.")
+    files = demo_files(suite, data)
+    fig, axes = plt.subplots(len(tasks), len(views), figsize=(2.2 * len(views), 2.2 * len(tasks)),
+                             squeeze=False)
+    for i, t in enumerate(tasks):
+        env = make_env(suite, t)
+        env.reset()
+        with h5py.File(files[t], "r") as h:
+            frames = rerender_demo_first_frame(env, h, "demo_0", views)
+        env.close()
+        for j, v in enumerate(views):
+            axes[i, j].imshow(frames[v.name])
+            axes[i, j].set_title(f"task {t}  {v.name}", fontsize=7)
+            axes[i, j].axis("off")
+    fig.tight_layout()
+    fig.savefig(out_png, dpi=90)
+    plt.close(fig)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Grid of first frames: tasks (rows) x views (cols).")
     ap.add_argument("--data", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--suite", default="libero_spatial")
-    ap.add_argument("--task", type=int, default=0)
+    ap.add_argument("--tasks", default="0", help="comma-separated task ids")
+    ap.add_argument("--views", default=None, help="'az,el;az,el;...' (default: TEST12)")
     a = ap.parse_args()
     setup_gpu_egl()
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    env = make_env(a.suite, a.task)
-    with h5py.File(demo_files(a.suite, a.data)[a.task], "r") as h:
-        preview_grid(env, h, "demo_0", TEST12, a.out)
-    env.close()
+    views = parse_views(a.views) if a.views else TEST12
+    task_view_grid(a.suite, a.data, [int(t) for t in a.tasks.split(",")], views, a.out)
+    print("grid written:", a.out)
 
 
 if __name__ == "__main__":
