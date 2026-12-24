@@ -518,7 +518,7 @@ README.md, LICENSE (MIT), pyproject.toml, .github/workflows/ci.yml, .gitignore
 
 ## Training budget
 
-Estimates until T3 measures them (the agent replaces this table with measured values):
+Superseded on 2026-12-24 by measured values in `docs/budget.md`. Original estimates:
 
 | Run | Steps × batch | Est. time (T4) | Sessions | GPU h |
 |---|---|---|---|---|
