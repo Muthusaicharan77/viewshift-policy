@@ -16,8 +16,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-pi = ["lerobot==0.7.1", "onnx==1.24.0", "onnxruntime==1.32.0", "optuna==5.1.0"]
-kaggle = ["lerobot[libero]==0.7.1", "onnx==1.24.0", "onnxruntime==1.32.0", "optuna==5.1.0"]
+pi = ["lerobot[dataset]==0.7.1", "onnx==1.24.0", "onnxruntime==1.32.0", "optuna==5.1.0"]
+kaggle = ["lerobot[libero,dataset]==0.7.1", "onnx==1.24.0", "onnxruntime==1.32.0", "optuna==5.1.0"]
 dev = ["pytest==9.2.0", "ruff"]
 
 [tool.setuptools]
