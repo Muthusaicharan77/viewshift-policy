@@ -1,0 +1,10 @@
+step:50 smpl:2K ep:13 epch:0.03 loss:14.410 grdn:221.353 lr:1.0e-05 data_s:0.502 prep_s:0.003 updt_s:0.326 step_s:0.833 smp/s:38 mem_gb:1.56 l1_loss:0.750 kld_loss:1.366
+step:100 smpl:3K ep:26 epch:0.05 loss:3.903 grdn:60.056 lr:1.0e-05 data_s:0.003 prep_s:0.001 updt_s:0.194 step_s:0.199 smp/s:161 mem_gb:1.53 l1_loss:0.706 kld_loss:0.320
+step:150 smpl:5K ep:39 epch:0.08 loss:3.264 grdn:51.433 lr:1.0e-05 data_s:0.002 prep_s:0.001 updt_s:0.196 step_s:0.201 smp/s:159 mem_gb:1.53 l1_loss:0.693 kld_loss:0.257
+step:200 smpl:6K ep:51 epch:0.10 loss:2.937 grdn:45.917 lr:1.0e-05 data_s:0.003 prep_s:0.001 updt_s:0.198 step_s:0.204 smp/s:157 mem_gb:1.53 l1_loss:0.684 kld_loss:0.225
+step:250 smpl:8K ep:64 epch:0.13 loss:2.737 grdn:42.865 lr:1.0e-05 data_s:0.003 prep_s:0.001 updt_s:0.199 step_s:0.205 smp/s:156 mem_gb:1.53 l1_loss:0.686 kld_loss:0.205
+step:300 smpl:10K ep:77 epch:0.15 loss:2.618 grdn:43.506 lr:1.0e-05 data_s:0.003 prep_s:0.001 updt_s:0.202 step_s:0.207 smp/s:155 mem_gb:1.53 l1_loss:0.676 kld_loss:0.194
+step:350 smpl:11K ep:90 epch:0.18 loss:2.457 grdn:39.873 lr:1.0e-05 data_s:0.003 prep_s:0.001 updt_s:0.204 step_s:0.210 smp/s:153 mem_gb:1.53 l1_loss:0.670 kld_loss:0.179
+step:400 smpl:13K ep:103 epch:0.21 loss:2.353 grdn:38.840 lr:1.0e-05 data_s:0.002 prep_s:0.001 updt_s:0.207 step_s:0.212 smp/s:151 mem_gb:1.53 l1_loss:0.635 kld_loss:0.172
+step:450 smpl:14K ep:116 epch:0.23 loss:2.210 grdn:38.500 lr:1.0e-05 data_s:0.003 prep_s:0.001 updt_s:0.210 step_s:0.215 smp/s:149 mem_gb:1.53 l1_loss:0.603 kld_loss:0.161
+step:500 smpl:16K ep:129 epch:0.26 loss:2.118 grdn:37.915 lr:1.0e-05 data_s:0.003 prep_s:0.001 updt_s:0.210 step_s:0.215 smp/s:149 mem_gb:1.53 l1_loss:0.580 kld_loss:0.154

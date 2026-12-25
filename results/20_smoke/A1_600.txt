@@ -1,0 +1,2 @@
+step:550 smpl:18K ep:141 epch:0.28 loss:1.997 grdn:37.838 lr:1.0e-05 data_s:0.357 prep_s:0.001 updt_s:0.233 step_s:0.592 smp/s:54 mem_gb:1.56 l1_loss:0.563 kld_loss:0.143
+step:600 smpl:19K ep:154 epch:0.31 loss:1.950 grdn:37.235 lr:1.0e-05 data_s:0.001 prep_s:0.001 updt_s:0.203 step_s:0.205 smp/s:156 mem_gb:1.52 l1_loss:0.557 kld_loss:0.139

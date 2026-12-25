@@ -55,7 +55,8 @@ def build_train_cmd(arm: Arm, data_root: Path, out: Path, steps: int, batch: int
     ]
     if resume:
         return cmd
-    cmd += [f"--policy.type={arm.policy}", "--policy.push_to_hub=false"]
+    cmd += [f"--policy.type={arm.policy}", "--policy.push_to_hub=false",
+            "--trackio.enable=false"]
     cmd += [f"--policy.{k}={v}" for k, v in arm.overrides.items()]
     if arm.cameras != ALL_CAMERAS:
         # Left unset, LeRobot takes every feature of the dataset as input.

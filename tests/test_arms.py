@@ -55,6 +55,7 @@ def test_lerobot_parses_every_arm(name):
     cfg = _parse(build_train_cmd(arm, Path("/d"), Path("/o"), 60000, 32))
     assert cfg.policy.type == arm.policy
     assert cfg.policy.push_to_hub is False
+    assert cfg.trackio.enable is False
     assert (cfg.steps, cfg.batch_size, cfg.seed) == (60000, 32, 1000)
     assert cfg.dataset.image_transforms.enable is arm.augment
 
