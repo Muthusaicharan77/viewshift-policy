@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 
 from viewshift.arms import ARMS, Arm
+from viewshift.task_input import STATE_DIM, state_dim
 
 STEPS, BATCH = 60_000, 32
 ALL_CAMERAS = ("front", "wrist")
@@ -62,7 +63,7 @@ def build_train_cmd(arm: Arm, data_root: Path, out: Path, steps: int, batch: int
         # Left unset, LeRobot takes every feature of the dataset as input.
         feats = {f"observation.images.{c}": {"type": "VISUAL", "shape": [3, 128, 128]}
                  for c in arm.cameras}
-        feats["observation.state"] = {"type": "STATE", "shape": [8]}
+        feats["observation.state"] = {"type": "STATE", "shape": [STATE_DIM]}
         cmd.append(f"--policy.input_features={json.dumps(feats)}")
     if arm.augment:
         cmd += ["--dataset.image_transforms.enable=true",
@@ -106,6 +107,8 @@ def main(argv: list[str] | None = None) -> None:
     arm = ARMS[a.arm]
     if bool(a.encoder) != bool(arm.pretrained_encoder):
         ap.error(f"{arm.name} is defined with pretrained_encoder={arm.pretrained_encoder}")
+    if state_dim(dataset_dir(a.data, arm)) != STATE_DIM:
+        ap.error(f"{dataset_dir(a.data, arm)} has no task input; run python -m viewshift.task_input")
     cmd = build_train_cmd(arm, dataset_dir(a.data, arm), a.out, a.steps, a.batch, a.resume)
     cmd += a.extra
     print(" ".join(cmd), flush=True)

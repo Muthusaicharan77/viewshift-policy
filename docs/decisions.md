@@ -56,3 +56,10 @@ Approved 2026-12-24, before any code. Anything outside this list is a new questi
   Colab's free T4 is used next to Kaggle (Colab: 2 CPUs, so CPU-heavy steps run on Kaggle first).
   This exceeds the 33 GPU-hour estimate; it spreads over more quota weeks. The cut order applies
   only if he asks to stop.
+
+## Added 2026-12-25 (after the first A1/A4 run)
+- **Task number as a policy input** (approved by him): every arm gets the LIBERO task id as 10
+  one-hot values appended to the 8-dim robot state. Tasks 7 and 9 have the same start scene and
+  differ only in which bowl is meant; without this input no arm can tell them apart. All 10 tasks
+  stay in. A1 and A4 are retrained. Runs without the input are kept as a record
+  (`results/30_eval_A1_gate/`) and are not part of the comparison.

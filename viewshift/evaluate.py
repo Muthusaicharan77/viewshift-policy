@@ -20,6 +20,7 @@ import numpy as np
 from viewshift.camera import VIEW_SETS, ViewSpec
 from viewshift.images import to_policy_image
 from viewshift.libero_io import obs_to_state
+from viewshift.task_input import STATE_DIM, one_hot
 
 SETTLE_ACTION = np.array([0, 0, 0, 0, 0, 0, -1.0])
 
@@ -47,18 +48,18 @@ def plan(views: list[ViewSpec], tasks: Iterable[int], inits: Iterable[int],
     return eps[shard[0] :: shard[1]]
 
 
-def policy_obs(env, task: str) -> dict:
+def policy_obs(env, task: str, task_id: int) -> dict:
     """What the policy sees now, through the same calls that rendered the training data."""
     from viewshift.render import FRONT_KEY, WRIST_KEY, observe
 
     o = observe(env)
     return {"front": to_policy_image(o[FRONT_KEY]), "wrist": to_policy_image(o[WRIST_KEY]),
-            "state": obs_to_state(o), "task": task}
+            "state": obs_to_state(o), "task": task, "task_id": task_id}
 
 
 def run_episode(env, policy_fn, view: ViewSpec, base, init_state, horizon: int,
                 settle_steps: int = 10, seed: int = 0, task: str = "",
-                record_frames: bool = False) -> dict:
+                record_frames: bool = False, *, task_id: int) -> dict:
     """base: base_camera(env) taken once, before any view was applied."""
     from viewshift.render import apply_view
 
@@ -71,7 +72,7 @@ def run_episode(env, policy_fn, view: ViewSpec, base, init_state, horizon: int,
     policy_fn.reset(seed)
     success, steps, frames = False, 0, []
     while steps < horizon and not success:
-        obs = policy_obs(env, task)
+        obs = policy_obs(env, task, task_id)
         if record_frames:
             frames.append(obs["front"])
         _, _, done, _ = env.step(np.asarray(policy_fn(obs), dtype=np.float64))
@@ -98,6 +99,8 @@ class torch_policy_fn:  # used like a function: fn(obs) -> action (7,)
         self.pre, self.post = make_pre_post_processors(
             cfg, pretrained_path=str(ckpt),
             preprocessor_overrides={"device_processor": {"device": self.device}})
+        # Checkpoints from before 2026-12-25 have no task input (8 state values).
+        self.task_input = cfg.robot_state_feature.shape[0] == STATE_DIM
         self.cameras = [k.rsplit(".", 1)[1] for k in cfg.image_features]
 
     def reset(self, seed: int) -> None:
@@ -114,7 +117,10 @@ class torch_policy_fn:  # used like a function: fn(obs) -> action (7,)
         batch = {f"observation.images.{c}":
                  torch.from_numpy(obs[c]).permute(2, 0, 1)[None].float() / 255
                  for c in self.cameras}
-        batch["observation.state"] = torch.from_numpy(obs["state"])[None]
+        state = obs["state"]
+        if self.task_input:
+            state = np.concatenate([state, one_hot(obs["task_id"])])
+        batch["observation.state"] = torch.from_numpy(state)[None]
         batch["task"] = [obs["task"]]
         with torch.inference_mode():
             action = self.post(self.policy.select_action(self.pre(batch)))
@@ -144,7 +150,7 @@ def evaluate(policy_fn: Callable, arm: str, suite: str, episodes: list, seed: in
                 base, inits = base_camera(env), get_init_states(suite, task_id)
                 lang = task_language(suite, task_id)
             r = run_episode(env, policy_fn, view, base, inits[init_id], horizon, seed=seed,
-                            task=lang)
+                            task=lang, task_id=task_id)
             f.write(json.dumps({
                 "arm": arm, "view": view.name, "d_az": view.d_azimuth_deg,
                 "d_el": view.d_elevation_deg, "task_id": task_id, "init_id": init_id,

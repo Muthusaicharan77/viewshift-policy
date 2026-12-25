@@ -76,6 +76,7 @@ def test_front_only_drops_wrist():
     cfg = _parse(build_train_cmd(ARMS["A6"], Path("/d"), Path("/o"), 60000, 32))
     assert set(cfg.policy.input_features) == {"observation.images.front", "observation.state"}
     assert cfg.policy.input_features["observation.images.front"].shape == (3, 128, 128)
+    assert cfg.policy.input_features["observation.state"].shape == (18,)
 
 
 def test_arms_yaml_matches_code():
