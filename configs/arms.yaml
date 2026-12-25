@@ -1,0 +1,96 @@
+# Mirrors viewshift/arms.py (tests/test_arms.py checks equality).
+A1:
+  name: A1
+  policy: act
+  dataset: TRAIN1
+  cameras:
+  - front
+  - wrist
+  augment: false
+  pretrained_encoder: null
+  overrides:
+    chunk_size: 50
+    n_action_steps: 50
+A2:
+  name: A2
+  policy: act
+  dataset: TRAIN1
+  cameras:
+  - front
+  - wrist
+  augment: true
+  pretrained_encoder: null
+  overrides:
+    chunk_size: 50
+    n_action_steps: 50
+A3:
+  name: A3
+  policy: act
+  dataset: TRAIN3
+  cameras:
+  - front
+  - wrist
+  augment: false
+  pretrained_encoder: null
+  overrides:
+    chunk_size: 50
+    n_action_steps: 50
+A4:
+  name: A4
+  policy: act
+  dataset: TRAIN5
+  cameras:
+  - front
+  - wrist
+  augment: false
+  pretrained_encoder: null
+  overrides:
+    chunk_size: 50
+    n_action_steps: 50
+A5:
+  name: A5
+  policy: act
+  dataset: TRAIN5
+  cameras:
+  - front
+  - wrist
+  augment: false
+  pretrained_encoder: xview
+  overrides:
+    chunk_size: 50
+    n_action_steps: 50
+A6:
+  name: A6
+  policy: act
+  dataset: TRAIN5
+  cameras:
+  - front
+  augment: false
+  pretrained_encoder: null
+  overrides:
+    chunk_size: 50
+    n_action_steps: 50
+D1:
+  name: D1
+  policy: diffusion
+  dataset: TRAIN1
+  cameras:
+  - front
+  - wrist
+  augment: false
+  pretrained_encoder: null
+  overrides:
+    noise_scheduler_type: DDIM
+    num_inference_steps: 10
+D2:
+  name: D2
+  policy: diffusion
+  dataset: TRAIN5
+  cameras:
+  - front
+  - wrist
+  augment: false
+  pretrained_encoder: null
+  overrides:
+    noise_scheduler_type: DDIM
+    num_inference_steps: 10

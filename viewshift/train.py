@@ -1,0 +1,94 @@
+"""Train one arm with lerobot-train.
+
+Usage: python -m viewshift.train --arm A1 --data <dir with libero_spatial_TRAIN*> --out <dir>
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+from pathlib import Path
+
+from viewshift.arms import ARMS, Arm
+
+STEPS, BATCH = 60_000, 32
+ALL_CAMERAS = ("front", "wrist")
+
+
+def _jitter(kind: str, name: str, lo: float, hi: float) -> dict:
+    return {"weight": 1.0, "type": kind, "kwargs": {name: [lo, hi]}}
+
+
+# LeRobot 0.7.1's default set with a stronger affine. The CLI replaces the whole dict, so every
+# transform is listed.
+AUGMENT_TFS = {
+    "brightness": _jitter("ColorJitter", "brightness", 0.8, 1.2),
+    "contrast": _jitter("ColorJitter", "contrast", 0.8, 1.2),
+    "saturation": _jitter("ColorJitter", "saturation", 0.5, 1.5),
+    "hue": _jitter("ColorJitter", "hue", -0.05, 0.05),
+    "sharpness": _jitter("SharpnessJitter", "sharpness", 0.5, 1.5),
+    "affine": {"weight": 1.0, "type": "RandomAffine",
+               "kwargs": {"degrees": [-15.0, 15.0], "translate": [0.1, 0.1]}},
+}
+
+
+def dataset_dir(data: Path, arm: Arm) -> Path:
+    return data / f"libero_spatial_{arm.dataset}"
+
+
+def build_train_cmd(arm: Arm, data_root: Path, out: Path, steps: int, batch: int,
+                    resume: bool = False) -> list[str]:
+    """lerobot-train argv. data_root is the arm's own dataset directory."""
+    cmd = ["lerobot-train"]
+    if resume:  # everything else comes from the checkpoint; these flags override it
+        cfg = out / "checkpoints" / "last" / "pretrained_model" / "train_config.json"
+        cmd += [f"--config_path={cfg}", "--resume=true"]
+    cmd += [
+        f"--dataset.repo_id=local/{data_root.name}",
+        f"--dataset.root={data_root}",
+        f"--output_dir={out}",
+        f"--steps={steps}",
+        f"--batch_size={batch}",
+        "--save_freq=10000",
+        "--seed=1000",
+    ]
+    if resume:
+        return cmd
+    cmd += [f"--policy.type={arm.policy}", "--policy.push_to_hub=false"]
+    cmd += [f"--policy.{k}={v}" for k, v in arm.overrides.items()]
+    if arm.cameras != ALL_CAMERAS:
+        # Left unset, LeRobot takes every feature of the dataset as input.
+        feats = {f"observation.images.{c}": {"type": "VISUAL", "shape": [3, 128, 128]}
+                 for c in arm.cameras}
+        feats["observation.state"] = {"type": "STATE", "shape": [8]}
+        cmd.append(f"--policy.input_features={json.dumps(feats)}")
+    if arm.augment:
+        cmd += ["--dataset.image_transforms.enable=true",
+                f"--dataset.image_transforms.tfs={json.dumps(AUGMENT_TFS)}"]
+    return cmd
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--arm", choices=sorted(ARMS), required=True)
+    ap.add_argument("--data", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--steps", type=int, default=STEPS)
+    ap.add_argument("--batch", type=int, default=BATCH)
+    ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--encoder", type=Path)
+    ap.add_argument("--extra", action="append", default=[],
+                    help="further lerobot-train flag, e.g. --extra=--save_freq=500 (smoke runs)")
+    a = ap.parse_args(argv)
+    arm = ARMS[a.arm]
+    if a.encoder or arm.pretrained_encoder:
+        raise NotImplementedError("loading a pre-trained encoder is not implemented yet")
+    cmd = build_train_cmd(arm, dataset_dir(a.data, arm), a.out, a.steps, a.batch, a.resume)
+    cmd += a.extra
+    print(" ".join(cmd), flush=True)
+    subprocess.run(cmd, check=True)
+
+
+if __name__ == "__main__":
+    main()

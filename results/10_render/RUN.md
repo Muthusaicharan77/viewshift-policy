@@ -25,5 +25,13 @@ training frames and the raw renders used at evaluation.
 
 ## Full build (Kaggle, Save & Run All, version 1 "build TRAIN1-3-5 at 4e8d00f")
 - Notebook `viewshift-policy-10-render`, GPU T4, started 2026-12-24.
-- Expected: about 3.2 h; 500 / 1,500 / 2,500 episodes; about 0.3 / 0.8 / 1.4 GB.
-- Result: pending.
+- Result: complete, 18,764 s (5.2 h; 3.2 h were expected). `build_stats.json`:
+
+| Set | Episodes | Frames | Size |
+|---|---|---|---|
+| TRAIN1 | 500 | 62,250 | 319 MB |
+| TRAIN3 | 1,500 | 186,750 | 967 MB |
+| TRAIN5 | 2,500 | 311,250 | 1.6 GB |
+
+- The notebook's last cell (reload check) did not run: it lacked `%%bash`. The reload is checked at
+  the start of `viewshift-policy-20-smoke` instead.
