@@ -1,0 +1,6 @@
+{"arm": "X", "view": "az+0_el+0", "task_id": 0, "init_id": 0, "seed": 0, "success": true, "steps": 90}
+{"arm": "X", "view": "az+0_el+0", "task_id": 0, "init_id": 1, "seed": 0, "success": true, "steps": 95}
+{"arm": "X", "view": "az+0_el+0", "task_id": 1, "init_id": 0, "seed": 0, "success": true, "steps": 99}
+{"arm": "X", "view": "az+0_el+0", "task_id": 1, "init_id": 1, "seed": 0, "success": false, "steps": 240}
+{"arm": "X", "view": "az+30_el+0", "task_id": 0, "init_id": 0, "seed": 0, "success": false, "steps": 240}
+{"arm": "X", "view": "az-60_el+0", "task_id": 0, "init_id": 0, "seed": 0, "success": false, "steps": 240}
