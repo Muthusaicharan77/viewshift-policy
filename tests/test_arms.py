@@ -87,6 +87,22 @@ def test_dataset_dir():
     assert dataset_dir(Path("/x"), Arm("A3", "act", "TRAIN3")) == Path("/x/libero_spatial_TRAIN3")
 
 
-def test_encoder_not_available_yet(tmp_path):
-    with pytest.raises(NotImplementedError):
-        main(["--arm", "A5", "--data", str(tmp_path), "--out", str(tmp_path / "o")])
+def test_encoder_must_match_the_arm(tmp_path):
+    for arm, extra in [("A5", []), ("A1", ["--encoder", "e.pt"])]:
+        with pytest.raises(SystemExit):
+            main(["--arm", arm, "--data", str(tmp_path), "--out", str(tmp_path / "o"), *extra])
+
+
+def test_encoder_is_loaded_into_the_policy_lerobot_builds(monkeypatch):
+    import sys
+
+    from lerobot.scripts import lerobot_train as lt
+
+    from viewshift import backbone, train
+
+    calls = []
+    monkeypatch.setattr(lt, "make_policy", lambda **kw: "policy")
+    monkeypatch.setattr(lt, "main", lambda: calls.append((sys.argv[1:], lt.make_policy(cfg=1))))
+    monkeypatch.setattr(backbone, "load_encoder", lambda p, path: calls.append((p, path)) or 1)
+    train.run_with_encoder(["lerobot-train", "--x=1"], Path("e.pt"))
+    assert calls == [("policy", Path("e.pt")), (["--x=1"], "policy")]

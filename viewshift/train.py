@@ -70,6 +70,27 @@ def build_train_cmd(arm: Arm, data_root: Path, out: Path, steps: int, batch: int
     return cmd
 
 
+def run_with_encoder(cmd: list[str], encoder: Path) -> None:
+    """lerobot-train in this process, with the encoder loaded right after LeRobot builds the
+    policy. Seeds, data order and every other weight stay as in the arm without it."""
+    import sys
+
+    from lerobot.scripts import lerobot_train as lt
+
+    from viewshift import backbone
+
+    build = lt.make_policy
+
+    def make_policy(*args, **kwargs):
+        policy = build(*args, **kwargs)
+        print(f"encoder: {backbone.load_encoder(policy, encoder)} tensors from {encoder}", flush=True)
+        return policy
+
+    lt.make_policy = make_policy
+    sys.argv = cmd
+    lt.main()
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", choices=sorted(ARMS), required=True)
@@ -83,12 +104,15 @@ def main(argv: list[str] | None = None) -> None:
                     help="further lerobot-train flag, e.g. --extra=--save_freq=500 (smoke runs)")
     a = ap.parse_args(argv)
     arm = ARMS[a.arm]
-    if a.encoder or arm.pretrained_encoder:
-        raise NotImplementedError("loading a pre-trained encoder is not implemented yet")
+    if bool(a.encoder) != bool(arm.pretrained_encoder):
+        ap.error(f"{arm.name} is defined with pretrained_encoder={arm.pretrained_encoder}")
     cmd = build_train_cmd(arm, dataset_dir(a.data, arm), a.out, a.steps, a.batch, a.resume)
     cmd += a.extra
     print(" ".join(cmd), flush=True)
-    subprocess.run(cmd, check=True)
+    if a.encoder and not a.resume:  # a resumed run takes all weights from its checkpoint
+        run_with_encoder(cmd, a.encoder)
+    else:
+        subprocess.run(cmd, check=True)
 
 
 if __name__ == "__main__":
