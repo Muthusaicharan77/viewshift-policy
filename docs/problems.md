@@ -115,7 +115,9 @@ Update it whenever something breaks or a result misses its target.
     25 steps 86/100, 10 steps 87/100.
 - **Reading:** the policy commits to too long a stretch of actions before looking again. Shorter
   chunks or executing fewer steps per chunk both fix most failures. Chunk 100 makes it worse.
-- **Status:** gate passed with chunk 20 (85/100). The setting for all arms is still to choose.
+- **Decision (2026-12-26):** every arm replans every 10 moves (`docs/decisions.md`). The task-input
+  A1 is re-gated with that setting on init states 0-9 (`scripts/24_gate_replan10.sh`).
+- **Status:** gate passed with chunk 20 (85/100); re-gate of the chosen setting running.
 
 ### 17. Tasks 7 and 9 look the same to the policy
 - **Seen:** A1 and A4 each succeed in 4 of 20 episodes on these two tasks, and in 57 of 80 (71%) on

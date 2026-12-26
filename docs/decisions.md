@@ -63,3 +63,14 @@ Approved 2026-12-24, before any code. Anything outside this list is a new questi
   differ only in which bowl is meant; without this input no arm can tell them apart. All 10 tasks
   stay in. A1 and A4 are retrained. Runs without the input are kept as a record
   (`results/30_eval_A1_gate/`) and are not part of the comparison.
+
+## Added 2026-12-26 (after the chunk retries and the failure check)
+- **Every arm replans every 10 moves** (approved by him): `n_action_steps=10` for all ACT arms
+  (chunk 50) and both Diffusion Policy arms. In the failure check the task-input A1 scored 73/100
+  running all 50 predicted moves, 86 at 25 and 87 at 10 (init states 10-19). Chunk 20 also passed
+  the gate (85/100) but would have meant retraining A1 and A4.
+- The task-input A1 and A4 checkpoints (trained with `n_action_steps=50`) are reused; evaluation
+  sets 10 with `--n-action-steps`, and every episode record stores the value used.
+- A1 is re-gated on the gate's own episodes (init states 0-9) before other arms train.
+- Cost: the policy runs 5 times as often per episode. The Pi latency budget (T13) must allow one
+  inference per 0.5 s at 20 Hz.

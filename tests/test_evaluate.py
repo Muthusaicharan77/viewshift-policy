@@ -76,6 +76,47 @@ def test_torch_policy_fn_loads_checkpoint(tmp_path, cameras, dim):
     np.testing.assert_array_equal(fn(obs), a)
 
 
+def _tiny_act(path, chunk):
+    import torch
+    from lerobot.configs.types import FeatureType, PolicyFeature
+    from lerobot.policies.act.configuration_act import ACTConfig
+    from lerobot.policies.act.modeling_act import ACTPolicy
+    from lerobot.policies.factory import make_pre_post_processors
+
+    inputs = {"observation.images.front": PolicyFeature(type=FeatureType.VISUAL, shape=(3, 128, 128)),
+              "observation.state": PolicyFeature(type=FeatureType.STATE, shape=(18,))}
+    cfg = ACTConfig(
+        input_features=inputs,
+        output_features={"action": PolicyFeature(type=FeatureType.ACTION, shape=(7,))},
+        chunk_size=chunk, n_action_steps=chunk, dim_model=32, n_heads=2, dim_feedforward=32,
+        n_encoder_layers=1, n_vae_encoder_layers=1, latent_dim=4,
+        pretrained_backbone_weights=None, device="cpu", push_to_hub=False)
+    stats = {"observation.images.front": {"mean": torch.zeros(3, 1, 1), "std": torch.ones(3, 1, 1)},
+             "observation.state": {"mean": torch.zeros(18), "std": torch.ones(18)},
+             "action": {"mean": torch.zeros(7), "std": torch.ones(7)}}
+    pre, post = make_pre_post_processors(cfg, dataset_stats=stats)
+    ACTPolicy(cfg).save_pretrained(path)
+    pre.save_pretrained(path)
+    post.save_pretrained(path)
+
+
+@pytest.mark.parametrize(("override", "plans"), [(None, 2), (2, 4)])
+def test_n_action_steps_override(tmp_path, override, plans):
+    """A checkpoint trained to predict 4 moves replans every `override` moves when asked."""
+    _tiny_act(tmp_path, chunk=4)
+    fn = torch_policy_fn(tmp_path, n_action_steps=override)
+    assert fn.n_action_steps == (override or 4)
+    fn.reset(0)
+    calls = []
+    predict = fn.policy.predict_action_chunk
+    fn.policy.predict_action_chunk = lambda b: calls.append(1) or predict(b)
+    obs = {"front": np.zeros((128, 128, 3), np.uint8), "state": np.zeros(8, np.float32),
+           "task": "t", "task_id": 0}
+    for _ in range(8):
+        fn(obs)
+    assert len(calls) == plans
+
+
 needs_data = pytest.mark.skipif("LIBERO_DATA" not in os.environ,
                                 reason="set LIBERO_DATA (Kaggle only)")
 

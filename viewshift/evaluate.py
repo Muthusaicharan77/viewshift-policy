@@ -86,7 +86,7 @@ def run_episode(env, policy_fn, view: ViewSpec, base, init_state, horizon: int,
 class torch_policy_fn:  # used like a function: fn(obs) -> action (7,)
     """A LeRobot checkpoint with its saved normalisation, as in lerobot_eval.py v0.7.1."""
 
-    def __init__(self, ckpt: Path, device: str | None = None):
+    def __init__(self, ckpt: Path, device: str | None = None, n_action_steps: int | None = None):
         import torch
         from lerobot.configs.policies import PreTrainedConfig
         from lerobot.policies.factory import get_policy_class, make_pre_post_processors
@@ -94,6 +94,9 @@ class torch_policy_fn:  # used like a function: fn(obs) -> action (7,)
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         cfg = PreTrainedConfig.from_pretrained(ckpt)
         cfg.device = self.device
+        if n_action_steps is not None:  # replan more often than the checkpoint was saved with
+            cfg.n_action_steps = n_action_steps
+        self.n_action_steps = cfg.n_action_steps
         self.policy = get_policy_class(cfg.type).from_pretrained(ckpt, config=cfg)
         self.policy.to(self.device).eval()
         self.pre, self.post = make_pre_post_processors(
@@ -154,7 +157,8 @@ def evaluate(policy_fn: Callable, arm: str, suite: str, episodes: list, seed: in
             f.write(json.dumps({
                 "arm": arm, "view": view.name, "d_az": view.d_azimuth_deg,
                 "d_el": view.d_elevation_deg, "task_id": task_id, "init_id": init_id,
-                "seed": seed, **r}) + "\n")
+                "seed": seed, "n_action_steps": getattr(policy_fn, "n_action_steps", None),
+                **r}) + "\n")
             f.flush()
             if n % 25 == 0:
                 print(f"{n}/{len(todo)}, {(time.perf_counter() - t0) / n:.1f} s/episode",
@@ -179,12 +183,14 @@ def main() -> None:
     ap.add_argument("--horizon", type=int, default=240, help="from results/00_smoke/env.json")
     ap.add_argument("--shard", default="0/1", help="i/n: run every n-th episode")
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--n-action-steps", type=int, default=None,
+                    help="moves run before replanning; default: the checkpoint's own setting")
     a = ap.parse_args()
     setup_gpu_egl()
     views = VIEW_SETS.get(a.views) or [V(*map(int, p.split(","))) for p in a.views.split(";")]
     i, n = map(int, a.shard.split("/"))
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    evaluate(torch_policy_fn(a.ckpt), a.arm, a.suite,
+    evaluate(torch_policy_fn(a.ckpt, n_action_steps=a.n_action_steps), a.arm, a.suite,
              plan(views, parse_range(a.tasks), parse_range(a.inits), (i, n)),
              a.seed, a.horizon, a.out)
 

@@ -26,7 +26,7 @@ def test_cmd_a1():
     cmd = build_train_cmd(ARMS["A1"], Path("/d/TRAIN1"), Path("/o/A1"), steps=60000, batch=32)
     for flag in ["--policy.type=act", "--dataset.root=/d/TRAIN1", "--steps=60000",
                  "--batch_size=32", "--save_freq=10000", "--seed=1000",
-                 "--policy.chunk_size=50", "--policy.n_action_steps=50", "--output_dir=/o/A1"]:
+                 "--policy.chunk_size=50", "--policy.n_action_steps=10", "--output_dir=/o/A1"]:
         assert flag in cmd
     assert not any("image_transforms" in f for f in cmd)
 
@@ -41,6 +41,12 @@ def test_equal_compute():
 def test_dp_overrides():
     c = build_train_cmd(ARMS["D1"], Path("/d"), Path("/o"), 60000, 32)
     assert "--policy.noise_scheduler_type=DDIM" in c and "--policy.num_inference_steps=10" in c
+
+
+def test_every_arm_replans_every_10_moves():
+    """One replanning setting for all arms (docs/decisions.md, 2026-12-26)."""
+    for arm in ARMS.values():
+        assert arm.overrides["n_action_steps"] == 10, arm.name
 
 
 def test_resume_flag():

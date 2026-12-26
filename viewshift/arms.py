@@ -16,8 +16,10 @@ class Arm:
     overrides: dict = field(default_factory=dict)  # --policy.<key>=<value>
 
 
-_ACT = {"chunk_size": 50, "n_action_steps": 50}
-_DP = {"noise_scheduler_type": "DDIM", "num_inference_steps": 10}
+# Every arm runs 10 of its predicted moves, then looks again and replans (docs/decisions.md,
+# 2026-12-26): A1 went from 73 to 87/100 against running all 50.
+_ACT = {"chunk_size": 50, "n_action_steps": 10}
+_DP = {"noise_scheduler_type": "DDIM", "num_inference_steps": 10, "n_action_steps": 10}
 
 ARMS: dict[str, Arm] = {a.name: a for a in [
     Arm("A1", "act", "TRAIN1", overrides=_ACT),
