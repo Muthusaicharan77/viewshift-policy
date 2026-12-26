@@ -106,9 +106,16 @@ Update it whenever something breaks or a result misses its target.
 - **Seen (2026-12-25):** A1 succeeds in 61 of 100 episodes on its own training view (95% interval
   51-70%). A4 also gets 61. Simulator tests passed and the loss fell normally (A1: 6.13 to 0.155).
 - **Tried:**
-  - Chunk 20 and chunk 100 instead of 50, one run each (`scripts/21_chunk_retries.sh`): running.
-  - Task number as an input, see problem 17: running.
-- **Status:** open.
+  - Chunk 20 and chunk 100 instead of 50, one run each (`scripts/21_chunk_retries.sh`, no task
+    number): **chunk 20 gets 85/100**, chunk 100 gets 43/100. Per task, chunk 20:
+    10 7 10 10 9 10 10 5 7 7.
+  - Task number as an input, see problem 17: 64/100 (A4: 67/100). Not enough on its own.
+  - Replanning more often with the task-number A1 (`scripts/23_diagnose_A1.sh`, evaluation only,
+    init states 10-19, so not the gate's states): executing 50 of 50 predicted steps 73/100,
+    25 steps 86/100, 10 steps 87/100.
+- **Reading:** the policy commits to too long a stretch of actions before looking again. Shorter
+  chunks or executing fewer steps per chunk both fix most failures. Chunk 100 makes it worse.
+- **Status:** gate passed with chunk 20 (85/100). The setting for all arms is still to choose.
 
 ### 17. Tasks 7 and 9 look the same to the policy
 - **Seen:** A1 and A4 each succeed in 4 of 20 episodes on these two tasks, and in 57 of 80 (71%) on
@@ -116,9 +123,14 @@ Update it whenever something breaks or a result misses its target.
 - **Cause:** LIBERO's scene files give both tasks one bowl on the stove and one on the cabinet. Task 7
   wants the first, task 9 the second. ACT and Diffusion Policy in LeRobot do not read the
   instruction, and the spec did not provide another task input.
-- **Still to confirm:** that the failures are the wrong bowl. The chunk run records which bowl A1 lifts.
+- **Checked (chunk-50 A1, no task number, 10 episodes each):** task 7 lifted the right bowl 2
+  times and the wrong one 2 times; task 9 lifted the right one 4 times and the wrong one never.
+  Wrong-bowl guessing explains only part of the failures; most are missed grasps, which problem
+  16's shorter replanning fixes.
 - **Fix being tried:** every arm gets the task number as 10 extra input values
-  (`viewshift/task_input.py`). A1 and A4 are being retrained (`scripts/22_train_A1_A4_task.sh`).
+  (`viewshift/task_input.py`). A1 and A4 retrained (`scripts/22_train_A1_A4_task.sh`): A1 task 7
+  went from 1/10 to 8/10, task 9 stayed at 3/10.
 - **Rejected:** dropping the two tasks. It needs no retraining for this problem, but leaves a
   non-standard benchmark.
-- **Status:** open.
+- **Status:** mostly solved for task 7; with replanning every 10 steps the task-number A1 gets
+  10/10 on task 7 and 10/10 on task 9 (init states 10-19).
