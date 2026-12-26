@@ -4,8 +4,8 @@ Every problem so far, what caused it, what was tried and where it stands. Newest
 Update it whenever something breaks or a result misses its target.
 
 **Open now**
-- [16](#16-the-baseline-misses-its-70-target): the baseline scored 61/100, target 70.
-- [17](#17-tasks-7-and-9-look-the-same-to-the-policy): two tasks can't be told apart. Fix is training.
+- [8](#8-diffusion-policy-is-too-slow-for-one-run): Diffusion Policy needs two runs per arm; resuming untested.
+- [15](#15-weekly-gpu-quota): weekly GPU quota; a run also waited about 3 h in Kaggle's queue on 2026-12-26.
 
 ## Rendering and data
 
@@ -117,7 +117,9 @@ Update it whenever something breaks or a result misses its target.
   chunks or executing fewer steps per chunk both fix most failures. Chunk 100 makes it worse.
 - **Decision (2026-12-26):** every arm replans every 10 moves (`docs/decisions.md`). The task-input
   A1 is re-gated with that setting on init states 0-9 (`scripts/24_gate_replan10.sh`).
-- **Status:** gate passed with chunk 20 (85/100); re-gate of the chosen setting running.
+- **Re-gate (`results/24_gate_replan10/`):** task-input A1 replanning every 10 moves gets
+  **93/100** on the gate's episodes (95% CI 86-97%); A4 gets 99/100.
+- **Status:** solved.
 
 ### 17. Tasks 7 and 9 look the same to the policy
 - **Seen:** A1 and A4 each succeed in 4 of 20 episodes on these two tasks, and in 57 of 80 (71%) on
@@ -134,5 +136,5 @@ Update it whenever something breaks or a result misses its target.
   went from 1/10 to 8/10, task 9 stayed at 3/10.
 - **Rejected:** dropping the two tasks. It needs no retraining for this problem, but leaves a
   non-standard benchmark.
-- **Status:** mostly solved for task 7; with replanning every 10 steps the task-number A1 gets
-  10/10 on task 7 and 10/10 on task 9 (init states 10-19).
+- **Status:** solved. With the task number and replanning every 10 moves, A1 gets 10/10 on both
+  task 7 and task 9 on the gate's episodes (A4: 10 and 9).
