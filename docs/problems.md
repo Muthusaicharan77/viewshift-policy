@@ -164,4 +164,15 @@ Update it whenever something breaks or a result misses its target.
     and about the same on the yaw views az-30 to az+50; the per-view gap follows the success gap.
   - If the errors are about the same, the guess is wrong; the next suspect is training-seed noise
     (one seed per arm), which only a retrain can test.
-- **Status:** open, probe run pending.
+- **Probe result (`results/27_probe/`): the guess is wrong.** A5's backbone gives the *lowest*
+  position error of all six on every test view (raised views 10.2-11.1 cm, az-60 14.0), lower than
+  ImageNet (11.6-14.1, 15.5) and far lower than A4's (56-62, 302). The pre-training did not remove
+  position information, and the per-view probe gap runs opposite to the success gap.
+- **Also seen:** xview's cross-view match holds only on the yaw views it was trained around
+  (retrieval 0.60-0.72 from az-30 to az+30) and falls to 0.01-0.06 at az+60 and on all raised
+  views, like ImageNet. A4's backbone, the best policy, gives the worst linear read-out off its
+  training views: a linear probe on the backbone does not predict how the policy copes.
+- **Remaining suspects:** (1) training-seed noise, one seed per arm; (2) something in how ACT's
+  transformer uses A5's features (e.g. it relies on the view-matched features, which stop matching
+  on the raised views). Telling these apart needs retraining (A4 and A5 with a second seed).
+- **Status:** open; he decides whether to spend GPU hours on a second seed.
