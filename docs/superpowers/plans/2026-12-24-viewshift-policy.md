@@ -304,8 +304,9 @@ Sim tests: `test_view_survives_reset` (after reset + `set_init_state` + `apply_v
 **Interfaces:**
 - Consumes: Tasks 5–8.
 
-- [ ] **Step 1:** Evaluate A1 on full TEST12 (1,200 episodes, CPU session).
+- [x] **Step 1:** Evaluate A1 on full TEST12 (1,200 episodes, CPU session). Done 2026-12-26 in a GPU session (`results/30_eval_A1/`).
 - [ ] **Step 2:** For each arm in order **A4, A2, A5, A3, A6, D1, D2**: quota check → train (Task 6 Step 7 procedure) → evaluate on TEST12 in a CPU session while the next arm trains. A6 = whichever of A4/A5 has higher pooled held-out success; D2 adds `--encoder` only if A5 > A4 (paired bootstrap CI excludes 0).
+  - Progress: Done 2026-12-26: A4, A2, A5 (`results/30_eval_<arm>/`). Next: A3, A6 (= A4 setup, front camera only), D1, D2 (no encoder).
 - [ ] **Step 3: Check** each finished arm: `wc -l episodes.jsonl` == 1200. Commit + push after each arm.
 - [ ] **Step 4: Null-result gate:** if neither A2, A4 nor A5 beats A1 on pooled held-out success (bootstrap CI excludes 0), **STOP and ask him** before Task 13's README (decisions.md).
 - [ ] Optional (budget left): A1 and best arm with seeds 1001, 1002. Cut order if short: D2, D1, A6, A3.

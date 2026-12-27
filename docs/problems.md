@@ -138,3 +138,19 @@ Update it whenever something breaks or a result misses its target.
   non-standard benchmark.
 - **Status:** solved. With the task number and replanning every 10 moves, A1 gets 10/10 on both
   task 7 and task 9 on the gate's episodes (A4: 10 and 9).
+
+### 18. The cross-view encoder makes A5 worse than A4
+- **Seen (2026-12-26, `results/30_eval_A5/`):** A5 (TRAIN5 + cross-view pre-trained encoder) gets
+  77.0% on the 9 clear held-out views and 43.5% on the occluded two; A4 (TRAIN5, ImageNet start)
+  gets 97.4% and 99.0%. Paired difference A5 - A4: -20.4 points (-23.2 to -17.6) clear, -55.5
+  (-62.5 to -49.0) occluded. A5 also trails A2 (one view plus augmentation) by 11 points clear.
+- **Where:** the three raised views (57, 53, 40 of 100), az+60 (78), and the occluded az-50/-60
+  (54, 33). On the five yaw-only clear views between az-30 and az+50 A5 is at 91-95, near A4.
+- **Checked so far:** training ran normally (final loss 0.20, A4's first run 0.19), all 100 encoder
+  tensors loaded, and pre-training and ACT both normalize images with ImageNet statistics.
+- **Possible causes (not tested):** the encoder was pre-trained only on the five TRAIN5 views at
+  elevation 0, so it may have discarded features that ImageNet weights keep for unseen angles;
+  with ACT's backbone learning rate 1e-5 the policy can barely undo that.
+- **Consequence for the plan:** A6 uses A4's setup (best of A4/A5); D2 trains without the
+  encoder (A5 does not beat A4).
+- **Status:** open: whether to diagnose before reporting, or report it as the result.
