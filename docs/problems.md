@@ -153,4 +153,15 @@ Update it whenever something breaks or a result misses its target.
   with ACT's backbone learning rate 1e-5 the policy can barely undo that.
 - **Consequence for the plan:** A6 uses A4's setup (best of A4/A5); D2 trains without the
   encoder (A5 does not beat A4).
-- **Status:** open: whether to diagnose before reporting, or report it as the result.
+- **Check of the guess (2026-12-27, his choice: test before reporting):** `viewshift/probe.py`,
+  `scripts/27_probe_encoders.sh`, evaluation only. Linear (ridge) probes on the layer4 map that
+  ACT reads predict hand, bowl and plate positions; fit on the TRAIN5 views of demos 40-44,
+  measured per test view on demos 45-49 (never seen by the pre-training). Six backbones:
+  ImageNet, xview, and the trained A1, A2, A4, A5. Also: how far each trained backbone moved from
+  its start, and base-view retrieval per view.
+  - **Prediction written before the run:** if the guess is right, A5's backbone (and xview) has
+    clearly higher probe error than A4's (and ImageNet's) on the raised views, az+60 and az-50/-60,
+    and about the same on the yaw views az-30 to az+50; the per-view gap follows the success gap.
+  - If the errors are about the same, the guess is wrong; the next suspect is training-seed noise
+    (one seed per arm), which only a retrain can test.
+- **Status:** open, probe run pending.
