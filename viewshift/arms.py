@@ -27,9 +27,9 @@ ARMS: dict[str, Arm] = {a.name: a for a in [
     Arm("A3", "act", "TRAIN3", overrides=_ACT),
     Arm("A4", "act", "TRAIN5", overrides=_ACT),
     Arm("A5", "act", "TRAIN5", pretrained_encoder="xview", overrides=_ACT),
-    # A6 is the better of A4/A5 without the wrist camera; set pretrained_encoder once A5 is in.
+    # A6 is the better of A4/A5 without the wrist camera: A4 (2026-12-26, docs/problems.md 18).
     Arm("A6", "act", "TRAIN5", cameras=("front",), overrides=_ACT),
     Arm("D1", "diffusion", "TRAIN1", overrides=_DP),
-    # D2 gets the xview encoder only if A5 beats A4.
+    # D2 would get the xview encoder only if A5 beat A4; it did not.
     Arm("D2", "diffusion", "TRAIN5", overrides=_DP),
 ]}
