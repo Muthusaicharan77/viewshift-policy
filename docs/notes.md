@@ -8,3 +8,9 @@
   `--resume=true`; the other settings come from that file and CLI flags override them.
 - **Extras:** `lerobot-train` needs the `training` extra (accelerate), Diffusion Policy the
   `diffusion` extra.
+- **Runs longer than one session (Diffusion Policy):** LeRobot builds the cosine learning-rate
+  schedule from `--steps`, so a first part run with `--steps=30000` would decay to zero halfway.
+  Part 1 is told `--steps=60000` and `viewshift.train --stop-at 30000` ends it once
+  `checkpoints/last` points at `030000` (LeRobot moves `last` only after the checkpoint is
+  written); part 2 resumes with `--resume`. `--save_freq=30000` keeps one 3 GB checkpoint per arm.
+  A repeated lerobot flag overrides the earlier one.

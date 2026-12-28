@@ -201,3 +201,40 @@ def test_eval_image_matches_render_path(env):
     np.testing.assert_array_equal(obs["front"], out["front:az+30_el+0"][20])
     np.testing.assert_array_equal(obs["wrist"], out["wrist"][20])
     np.testing.assert_array_equal(obs["state"], out["state"][20])
+
+
+def test_torch_policy_fn_runs_diffusion_policy(tmp_path):
+    """D1 and D2 go through the same loader: a small Diffusion Policy with the task input, both
+    cameras and 10 executed moves per prediction."""
+    import torch
+    from lerobot.configs.types import FeatureType, PolicyFeature
+    from lerobot.policies.diffusion.configuration_diffusion import DiffusionConfig
+    from lerobot.policies.diffusion.modeling_diffusion import DiffusionPolicy
+    from lerobot.policies.factory import make_pre_post_processors
+
+    img = PolicyFeature(type=FeatureType.VISUAL, shape=(3, 128, 128))
+    inputs = {f"observation.images.{c}": img for c in ("front", "wrist")}
+    inputs["observation.state"] = PolicyFeature(type=FeatureType.STATE, shape=(18,))
+    cfg = DiffusionConfig(
+        input_features=inputs,
+        output_features={"action": PolicyFeature(type=FeatureType.ACTION, shape=(7,))},
+        down_dims=(16, 32, 64), n_action_steps=10, noise_scheduler_type="DDIM",
+        num_inference_steps=2, pretrained_backbone_weights=None, device="cpu", push_to_hub=False)
+    stats = {k: {"mean": torch.zeros(3, 1, 1), "std": torch.ones(3, 1, 1)}
+             for k in inputs if "images" in k}
+    stats["observation.state"] = {"min": torch.full((18,), -1.0), "max": torch.ones(18),
+                                  "mean": torch.zeros(18), "std": torch.ones(18)}
+    stats["action"] = {"min": torch.full((7,), -1.0), "max": torch.full((7,), 1.0),
+                       "mean": torch.zeros(7), "std": torch.ones(7)}
+    pre, post = make_pre_post_processors(cfg, dataset_stats=stats)
+    DiffusionPolicy(cfg).save_pretrained(tmp_path)
+    pre.save_pretrained(tmp_path)
+    post.save_pretrained(tmp_path)
+
+    fn = torch_policy_fn(tmp_path)
+    fn.reset(0)
+    obs = {"front": np.zeros((128, 128, 3), np.uint8), "wrist": np.zeros((128, 128, 3), np.uint8),
+           "state": np.zeros(8, np.float32), "task": "t", "task_id": 3}
+    acts = [fn(obs) for _ in range(12)]
+    assert all(a.shape == (7,) and np.isfinite(a).all() for a in acts)
+    assert fn.policy.config.n_action_steps == 10

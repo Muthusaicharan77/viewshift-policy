@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import time
 from pathlib import Path
 
 from viewshift.arms import ARMS, Arm
@@ -71,6 +72,33 @@ def build_train_cmd(arm: Arm, data_root: Path, out: Path, steps: int, batch: int
     return cmd
 
 
+def run_until_checkpoint(cmd: list[str], out: Path, step: int, poll: float = 30.0) -> None:
+    """Run training and stop it once checkpoints/last points at `step`.
+
+    For runs longer than one Kaggle session: the command keeps the full --steps, so the learning
+    rate schedule is the one of the whole run, and a later --resume run continues from here.
+    LeRobot moves `last` only after the checkpoint is written."""
+    name = f"{step:06d}"
+    last = out / "checkpoints" / "last"
+    proc = subprocess.Popen(cmd)
+    try:
+        while True:
+            if last.is_symlink() and last.resolve().name == name:
+                proc.terminate()
+                proc.wait(timeout=120)
+                print(f"stopped at checkpoint {name}", flush=True)
+                return
+            code = proc.poll()
+            if code is not None:
+                if code:
+                    raise RuntimeError(f"training exited with code {code}")
+                raise RuntimeError(f"training ended without checkpoint {name}")
+            time.sleep(poll)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+
+
 def run_with_encoder(cmd: list[str], encoder: Path) -> None:
     """lerobot-train in this process, with the encoder loaded right after LeRobot builds the
     policy. Seeds, data order and every other weight stay as in the arm without it."""
@@ -101,6 +129,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--batch", type=int, default=BATCH)
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--encoder", type=Path)
+    ap.add_argument("--stop-at", type=int, help="stop once the checkpoint of this step is saved")
     ap.add_argument("--extra", action="append", default=[],
                     help="further lerobot-train flag, e.g. --extra=--save_freq=500 (smoke runs)")
     a = ap.parse_args(argv)
@@ -112,8 +141,12 @@ def main(argv: list[str] | None = None) -> None:
     cmd = build_train_cmd(arm, dataset_dir(a.data, arm), a.out, a.steps, a.batch, a.resume)
     cmd += a.extra
     print(" ".join(cmd), flush=True)
+    if a.stop_at and a.encoder and not a.resume:
+        ap.error("--stop-at is not supported together with --encoder")
     if a.encoder and not a.resume:  # a resumed run takes all weights from its checkpoint
         run_with_encoder(cmd, a.encoder)
+    elif a.stop_at:
+        run_until_checkpoint(cmd, a.out, a.stop_at)
     else:
         subprocess.run(cmd, check=True)
 
