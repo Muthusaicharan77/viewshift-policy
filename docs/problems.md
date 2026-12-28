@@ -175,4 +175,9 @@ Update it whenever something breaks or a result misses its target.
 - **Remaining suspects:** (1) training-seed noise, one seed per arm; (2) something in how ACT's
   transformer uses A5's features (e.g. it relies on the view-matched features, which stop matching
   on the raised views). Telling these apart needs retraining (A4 and A5 with a second seed).
+- **A3 and A6 (2026-12-27):** A3, trained on only three views (az 0 and +-40), reaches 95.8% clear
+  and 99.5% occluded, including 95-97 on the raised views it never saw. So three ImageNet-start
+  views already cover the raised views; A5 is the only multi-view arm that fails there. A6 (A4's
+  setup without the wrist camera) gets 80.9% clear, 72.0% occluded, and also drops on the raised
+  views (62-73): losing the wrist camera costs most on the same views where A5 fails.
 - **Status:** open; he decides whether to spend GPU hours on a second seed.
