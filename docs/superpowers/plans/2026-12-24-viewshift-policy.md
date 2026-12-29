@@ -320,8 +320,10 @@ Sim tests: `test_view_survives_reset` (after reset + `set_init_state` + `apply_v
 - Consumes: `load_episodes`, `wilson`, `pooled`, `paired_bootstrap_diff` (Task 7); `TEST12` (Task 4).
 - Produces: `python -m viewshift.report --results results/ --out docs/figures/` → `main_table.md`, `shift_plot.png`, `summary.json`, `edge_table.md` (when `results/edge/` exists); `--check README.md` → exit 0 if every table cell in README equals the recomputed one, else exit 1 listing mismatches. View groups: base `{az+0_el+0}`; interpolation `{az±10, az±30 at el+0}`; extrapolation `{az±50, az±60 at el+0}`; elevation `{az+0_el+15, az-30_el+15, az+30_el+15}`; held-out = TEST12 minus base.
 
-- [ ] **Step 1: Failing tests** — `test_table_from_fixture` (fixture: arm X 3/4 successes on base → cell `75.0 (30.1–95.4)`; check exact string format `"{rate:.1f} ({lo:.1f}–{hi:.1f})"` in percent), `test_check_detects_edit` (README with one altered cell → exit code 1), `test_groups_partition_heldout` (groups' union == held-out, pairwise disjoint).
-- [ ] **Step 2: FAIL. Step 3: Implement** (plot per spec T11: x = |Δaz| ∈ {0,10,30,50,60} pooled over ±, whiskers = Wilson; elevation views as separate markers). **Step 4: PASS.** Commit, push.
+- [x] **Step 1: Failing tests** — `test_table_from_fixture` (fixture: arm X 3/4 successes on base → cell `75.0 (30.1–95.4)`; check exact string format `"{rate:.1f} ({lo:.1f}–{hi:.1f})"` in percent), `test_check_detects_edit` (README with one altered cell → exit code 1), `test_groups_partition_heldout` (groups' union == held-out, pairwise disjoint).
+- [x] **Step 2: FAIL. Step 3: Implement** (plot per spec T11: x = |Δaz| ∈ {0,10,30,50,60} pooled over ±, whiskers = Wilson; elevation views as separate markers). **Step 4: PASS.** Commit, push.
+
+  - Done 2026-12-29 (code 2026-12-25), from all 8 arms: `docs/figures/main_table.md`, `shift_plot.png`, `summary.json`. Changes from the plan, both following the occluded-view decision (decisions.md, 2026-12-24): the headline group is the 9 clear held-out views, with occluded (az-50, az-60) and far (az+50, +60) as separate columns; the plot uses signed azimuth with one panel per arm (A1 in grey in each), because pooling ±50/±60 would mix occluded and clear views. Training views are marked on each panel. `--check README.md` runs in Task 13, when the README exists. `edge_table.md` comes with Task 12.
 
 ### Task 11: ONNX export (spec T12)
 

@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from viewshift.arms import ARMS
-from viewshift.camera import HELDOUT_CLEAR, OCCLUDED, TEST12, V
+from viewshift.camera import HELDOUT_CLEAR, OCCLUDED, TEST12, VIEW_SETS, V
 from viewshift.evaluate import load_episodes
 from viewshift.stats import paired_bootstrap_diff, pooled
 
@@ -134,6 +134,9 @@ def shift_plot(arms: dict, out_png: Path) -> None:
             draw(ax, arms["A1"], ref, level, 2, lw=1.5, marker="o", ms=5)
         draw(ax, eps, blue, level, 3, lw=2, marker="o", ms=7, label="same height")
         draw(ax, eps, blue, raised, 4, lw=0, marker="^", ms=8, label="raised 15°")
+        trained = [v.d_azimuth_deg for v in VIEW_SETS[ARMS[arm].dataset]]
+        ax.plot(trained, [1.5] * len(trained), ls="none", marker="|", ms=12, mew=2, color=ink,
+                zorder=5, clip_on=False, label="training view")
         _, policy, views, init = arm_info(arm)
         ax.set_title(f"{arm}  {policy}", loc="left", fontsize=10, color=ink, pad=26,
                      fontweight="bold")
@@ -153,7 +156,7 @@ def shift_plot(arms: dict, out_png: Path) -> None:
     fig.supxlabel("Camera azimuth from the base view (degrees)", fontsize=9, color=muted)
     fig.supylabel("Success (%), 95% interval", fontsize=9, color=muted)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
-    fig.legend(handles, labels, loc="upper right", ncols=3, fontsize=8, frameon=False,
+    fig.legend(handles, labels, loc="upper right", ncols=4, fontsize=8, frameon=False,
                labelcolor=muted)
     fig.savefig(out_png, dpi=160, facecolor="white")
     plt.close(fig)
