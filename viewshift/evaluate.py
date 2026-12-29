@@ -130,6 +130,31 @@ class torch_policy_fn:  # used like a function: fn(obs) -> action (7,)
         return action[0].float().cpu().numpy()
 
 
+class onnx_policy_fn:
+    """An exported policy (viewshift.export_onnx) run with onnxruntime and numpy only."""
+
+    def __init__(self, out_dir: Path, n_action_steps: int | None = None, threads: int | None = None):
+        from viewshift.onnx_io import session
+
+        self.norm = json.loads((Path(out_dir) / "norm.json").read_text())
+        self.n_action_steps = n_action_steps or self.norm["n_action_steps"]
+        if not 1 <= self.n_action_steps <= self.norm["chunk_size"]:
+            raise ValueError(f"n_action_steps {self.n_action_steps} outside 1..chunk_size")
+        self.sess = session(out_dir, threads)
+        self.queue: list[np.ndarray] = []
+
+    def reset(self, seed: int) -> None:
+        self.queue = []
+
+    def __call__(self, obs: dict) -> np.ndarray:
+        from viewshift.onnx_io import numpy_post, numpy_pre
+
+        if not self.queue:
+            chunk = self.sess.run(["actions"], numpy_pre(obs, self.norm))[0][0]
+            self.queue = list(numpy_post(chunk[: self.n_action_steps], self.norm))
+        return self.queue.pop(0)
+
+
 def evaluate(policy_fn: Callable, arm: str, suite: str, episodes: list, seed: int, horizon: int,
              out: Path) -> None:
     from viewshift.libero_io import get_init_states, make_env, task_language

@@ -334,9 +334,11 @@ Sim tests: `test_view_survives_reset` (after reset + `set_init_state` + `apply_v
 - Consumes: checkpoint dirs (Task 6/9).
 - Produces: `ActInference(nn.Module)`, `DiffusionInference` (encoder + one-step denoiser), `export(ckpt: Path, out_dir: Path, opset: int = 18) -> None` (writes `*.onnx` + `norm.json`), `parity(ckpt: Path, out_dir: Path, n: int = 32) -> float`, `numpy_pre(obs: dict, norm: dict) -> dict[str, np.ndarray]`, `numpy_post(actions: np.ndarray, norm: dict) -> np.ndarray`; `onnx_policy_fn(out_dir) -> policy_fn` added to `evaluate.py`.
 
-- [ ] **Step 1: Failing tests** — `test_parity_random_act` (small randomly initialised ACT, 128×128, chunk 50 → `parity < 1e-4`), `test_norm_roundtrip` (`numpy_post(numpy_pre-normalized action)` round-trips within 1e-6), `test_onnx_input_names` (`["front", "wrist", "state"]` → `["actions"]`, actions shape (1, 50, 7)).
-- [ ] **Step 2: FAIL. Step 3: Implement. Step 4: PASS.** Commit, push.
-- [ ] **Step 5:** Export the best arm's checkpoint on the Pi (download from `viewshift-policy-ckpts`); `parity < 1e-4` → write to `results/edge/export.json`. Fallbacks per spec T12. Commit, push.
+- [x] **Step 1: Failing tests** — `test_parity_random_act` (small randomly initialised ACT, 128×128, chunk 50 → `parity < 1e-4`), `test_norm_roundtrip` (`numpy_post(numpy_pre-normalized action)` round-trips within 1e-6), `test_onnx_input_names` (`["front", "wrist", "state"]` → `["actions"]`, actions shape (1, 50, 7)).
+- [x] **Step 2: FAIL. Step 3: Implement. Step 4: PASS.** Commit, push.
+- [x] **Step 5:** Export the best arm's checkpoint on the Pi (download from `viewshift-policy-ckpts`); `parity < 1e-4` → write to `results/edge/export.json`. Fallbacks per spec T12. Commit, push.
+
+  - Done 2026-12-29 with A4 (his choice): parity 3.8e-6, `results/edge/`. Changes: numpy pre/post and the ONNX session live in `viewshift/onnx_io.py` (no torch import, for the Pi); `export_onnx` re-exports them. `DiffusionInference` is not built, because the edge arm is ACT. A4's checkpoint came from notebook 22's output, not a `viewshift-policy-ckpts` dataset.
 
 ### Task 12: INT8 search, Pi latency, quantized closed loop (spec T13)
 
