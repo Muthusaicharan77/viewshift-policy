@@ -198,7 +198,10 @@ def main() -> None:
     from viewshift.gl import setup_gpu_egl
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ckpt", type=Path, required=True)
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--ckpt", type=Path, help="LeRobot checkpoint (pretrained_model)")
+    src.add_argument("--onnx", type=Path, help="exported policy dir (policy.onnx + norm.json)")
+    ap.add_argument("--threads", type=int, default=1, help="onnxruntime threads per process")
     ap.add_argument("--arm", required=True)
     ap.add_argument("--views", default="TEST12", help="a view set, or 'az,el;az,el;...'")
     ap.add_argument("--suite", default="libero_spatial")
@@ -215,7 +218,9 @@ def main() -> None:
     views = VIEW_SETS.get(a.views) or [V(*map(int, p.split(","))) for p in a.views.split(";")]
     i, n = map(int, a.shard.split("/"))
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    evaluate(torch_policy_fn(a.ckpt, n_action_steps=a.n_action_steps), a.arm, a.suite,
+    fn = (onnx_policy_fn(a.onnx, n_action_steps=a.n_action_steps, threads=a.threads) if a.onnx
+          else torch_policy_fn(a.ckpt, n_action_steps=a.n_action_steps))
+    evaluate(fn, a.arm, a.suite,
              plan(views, parse_range(a.tasks), parse_range(a.inits), (i, n)),
              a.seed, a.horizon, a.out)
 
