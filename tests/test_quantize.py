@@ -1,0 +1,63 @@
+import numpy as np
+import pytest
+
+from tests.test_export import _obs, _tiny_act
+from viewshift.bench import bench
+from viewshift.export_onnx import export
+from viewshift.onnx_io import numpy_pre
+from viewshift.quantize import QUANT_OPS, chunks, knee, node_groups, quantize
+
+
+@pytest.fixture(scope="module")
+def tiny(tmp_path_factory):
+    import json
+
+    ckpt = _tiny_act(tmp_path_factory.mktemp("ckpt"), chunk=8, n_action_steps=8)
+    out = tmp_path_factory.mktemp("onnx")
+    export(ckpt, out)
+    norm = json.loads((out / "norm.json").read_text())
+    rng = np.random.default_rng(0)
+    feeds = [numpy_pre(_obs(rng), norm) for _ in range(8)]
+    return out / "policy.onnx", feeds
+
+
+def test_groups_cover_all_quantizable_nodes(tiny):
+    import onnx
+
+    model, _ = tiny
+    groups = node_groups(model)
+    names = [n.name for n in onnx.load(str(model)).graph.node if n.op_type in QUANT_OPS]
+    flat = [n for v in groups.values() for n in v]
+    assert sorted(flat) == sorted(names) and len(set(flat)) == len(flat)
+    assert {"stem", "layer1", "layer4", "enc0", "dec0", "head", "proj"} <= set(groups)
+
+
+def test_all_fp32_equals_original(tiny, tmp_path):
+    model, feeds = tiny
+    quantize(model, tmp_path / "q.onnx", set(node_groups(model)), feeds)
+    np.testing.assert_allclose(chunks(tmp_path / "q.onnx", feeds), chunks(model, feeds), atol=1e-6)
+
+
+def test_full_int8_has_qdq_and_stays_close(tiny, tmp_path):
+    import onnx
+
+    model, feeds = tiny
+    quantize(model, tmp_path / "q.onnx", set(), feeds, cache=tmp_path / "ranges.json")
+    ops = {n.op_type for n in onnx.load(str(tmp_path / "q.onnx")).graph.node}
+    assert {"QuantizeLinear", "DequantizeLinear"} <= ops
+    ref = chunks(model, feeds)
+    err = np.mean((chunks(tmp_path / "q.onnx", feeds) - ref) ** 2)
+    assert err < np.mean(ref ** 2)  # quantised, not broken
+    quantize(model, tmp_path / "q2.onnx", {"head"}, feeds, cache=tmp_path / "ranges.json")
+    assert (tmp_path / "ranges.json").exists()
+
+
+def test_bench_returns_ordered(tiny):
+    model, _ = tiny
+    r = bench(model, threads=1, warmup=2, runs=20)
+    assert 0 < r["p50_ms"] <= r["p99_ms"]
+
+
+def test_knee_picks_balanced_point():
+    assert knee([(0.0, 10.0), (1.0, 1.0), (10.0, 0.0)]) == 1
+    assert knee([(5.0, 5.0)]) == 0

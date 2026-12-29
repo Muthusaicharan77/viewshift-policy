@@ -27,6 +27,7 @@ GROUPS: dict[str, set[str]] = {
     "Elevation": {V(a, 15).name for a in (-30, 0, 30)},
     "Occluded": {v.name for v in OCCLUDED},
 }
+EDGE_VIEWS = {V(a, 0).name for a in (0, -30, 30, -50, 50)}
 HEADERS = {
     "Base view": "Base view", "Held-out, clear": "Held-out, 9 clear views",
     "Interpolation": "Azimuth ±10, ±30", "Far": "Azimuth +50, +60",
@@ -60,9 +61,10 @@ def load_arms(results: Path) -> dict[str, list[dict]]:
 
 
 def cell(episodes: list[dict], group: str) -> str:
-    if not any(e["view"] in GROUPS[group] for e in episodes):
+    views = EDGE_VIEWS if group == "Edge" else GROUPS[group]
+    if not any(e["view"] in views for e in episodes):
         return "n/a"
-    rate, lo, hi = (100 * x for x in pooled(episodes, GROUPS[group]))
+    rate, lo, hi = (100 * x for x in pooled(episodes, views))
     return f"{rate:.1f} ({lo:.1f}–{hi:.1f})"
 
 
@@ -162,6 +164,30 @@ def shift_plot(arms: dict, out_png: Path) -> None:
     plt.close(fig)
 
 
+EDGE_MODELS = {"fp32": ("A4, ONNX", "FP32"), "int8_full": ("A4, ONNX", "INT8, all layers"),
+               "int8_knee": ("A4, ONNX", "INT8, knee of the search")}
+EDGE_COLUMNS = ["Model", "Precision", "Size (MB)", "Pi p50 / p99 ms, 1 thread", "4 threads",
+                "Max replanning rate (1000 / p99, Hz)", "Success on 5 views (%, 95% CI)"]
+
+
+def edge_table(edge: Path) -> str | None:
+    """From results/edge/bench_<name>.json and eval_<name>/episodes.jsonl; None if no bench."""
+    rows = [EDGE_COLUMNS, ["---"] * len(EDGE_COLUMNS)]
+    for name, (model, precision) in EDGE_MODELS.items():
+        path = Path(edge) / f"bench_{name}.json"
+        if not path.exists():
+            continue
+        b = json.loads(path.read_text())
+        by = {r["threads"]: r for r in b["results"]}
+        eps = load_episodes(Path(edge) / f"eval_{name}" / "episodes.jsonl")
+        views = {e["view"] for e in eps}
+        ok = eps and len(eps) == 100 * len(views) == 500
+        rows.append([model, precision, f"{b['bytes'] / 1e6:.1f}", *(f"{by[n]['p50_ms']:.0f} / {by[n]['p99_ms']:.0f}" for n in (1, 4)),
+                     f"{1000 / by[1]['p99_ms']:.1f}",
+                     cell(eps, "Edge") if ok else "n/a"])
+    return None if len(rows) == 2 else "".join("| " + " | ".join(r) + " |\n" for r in rows)
+
+
 def _cells(table: str) -> list[list[str]]:
     return [[c.strip() for c in line.strip().strip("|").split("|")]
             for line in table.strip().splitlines()]
@@ -194,8 +220,12 @@ def main(argv: list[str] | None = None) -> None:
     if not arms:
         sys.exit(f"no complete evaluation in {a.results}")
     table = main_table(arms)
+    tables = {"main_table": table}
+    edge = edge_table(a.results / "edge")
+    if edge:
+        tables["edge_table"] = edge
     if a.check:
-        problems = check_readme(a.check, {"main_table": table})
+        problems = check_readme(a.check, tables)
         print("\n".join(problems) or "README tables match the results")
         if problems:
             sys.exit(1)
@@ -204,7 +234,9 @@ def main(argv: list[str] | None = None) -> None:
     (a.out / "main_table.md").write_text(table)
     (a.out / "summary.json").write_text(json.dumps(summary(arms), indent=2) + "\n")
     shift_plot(arms, a.out / "shift_plot.png")
-    print(table)
+    if edge:
+        (a.out / "edge_table.md").write_text(edge)
+    print(table + (edge or ""))
 
 
 if __name__ == "__main__":

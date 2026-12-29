@@ -46,6 +46,7 @@ def main() -> None:
     ap.add_argument("--slug", required=True)
     ap.add_argument("--cmd", type=Path, required=True, help="bash file to run after setup")
     ap.add_argument("--input", action="append", default=[], help="notebook whose output to mount")
+    ap.add_argument("--dataset", action="append", default=[], help="own private dataset to mount")
     ap.add_argument("--no-gpu", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
@@ -65,7 +66,7 @@ def main() -> None:
         "language": "python", "kernel_type": "notebook", "is_private": "true",
         "enable_gpu": str(gpu).lower(), "enable_internet": "true",
         "kernel_sources": [f"{user}/{s}" for s in a.input],
-        "dataset_sources": [], "competition_sources": [], "model_sources": [],
+        "dataset_sources": [f"{user}/{s}" for s in a.dataset], "competition_sources": [], "model_sources": [],
     }
     if a.dry_run:
         print(json.dumps(meta, indent=2))

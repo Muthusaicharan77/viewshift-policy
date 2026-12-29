@@ -1,0 +1,172 @@
+"""INT8 (QDQ, static, per-channel) versions of an exported ACT, and a search over which parts stay FP32.
+
+  python -m viewshift.quantize --onnx <fp32 dir> --frames frames.npz --trials 60 --out results/edge/
+
+Genes: one per group of Conv/MatMul/Gemm nodes (ResNet stem and stages, input projections,
+transformer blocks, action head); a gene set to FP32 keeps that group out of quantisation.
+Objectives (both minimised): mean squared error of the normalised action chunk against FP32 on
+the held-out frames, and p50 latency at 1 thread on this machine. Writes pareto.json and the two
+models the closed loop uses: int8_full/ (everything quantised) and int8_knee/ (the Pareto point
+closest to the utopia point after scaling both objectives to [0, 1]).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+from viewshift.bench import bench
+from viewshift.onnx_io import numpy_pre
+
+QUANT_OPS = ("Conv", "MatMul", "Gemm")
+_RULES = [
+    (r"^/model/backbone/conv1", "stem"),
+    (r"^/model/backbone/(layer[1-4])/", None),
+    (r"^/model/encoder/layers\.(\d+)/", "enc"),
+    (r"^/model/decoder/layers\.(\d+)/", "dec"),
+    (r"^/model/action_head/", "head"),
+    (r"^/model/encoder_\w+_input_proj", "proj"),
+]
+
+
+def _group(name: str) -> str:
+    for pattern, label in _RULES:
+        m = re.match(pattern, name)
+        if m:
+            if label is None:
+                return m.group(1)
+            return label + m.group(1) if label in ("enc", "dec") else label
+    raise ValueError(f"node {name} is in no group")
+
+
+def node_groups(model_path: Path) -> dict[str, list[str]]:
+    import onnx
+
+    m = onnx.load(str(model_path), load_external_data=False)
+    groups: dict[str, list[str]] = {}
+    for n in m.graph.node:
+        if n.op_type in QUANT_OPS:
+            groups.setdefault(_group(n.name), []).append(n.name)
+    return groups
+
+
+class _Reader:
+    def __init__(self, feeds: list[dict[str, np.ndarray]]):
+        self.it = iter(feeds)
+
+    def get_next(self):
+        return next(self.it, None)
+
+    def rewind(self):
+        pass
+
+
+def quantize(model_path: Path, out_path: Path, fp32_groups: set[str],
+             calib: list[dict[str, np.ndarray]], cache: Path | None = None) -> None:
+    """calib: model input feeds (already normalised). cache: reuse calibration ranges."""
+    from onnxruntime.quantization import CalibrationMethod, QuantFormat, QuantType, quantize_static
+
+    groups = node_groups(model_path)
+    unknown = set(fp32_groups) - set(groups)
+    if unknown:
+        raise ValueError(f"unknown groups {sorted(unknown)}")
+    exclude = [n for g in fp32_groups for n in groups[g]]
+    quantize_static(str(model_path), str(out_path), _Reader(calib), quant_format=QuantFormat.QDQ,
+                    op_types_to_quantize=list(QUANT_OPS), per_channel=True,
+                    activation_type=QuantType.QInt8, weight_type=QuantType.QInt8,
+                    nodes_to_exclude=exclude, calibrate_method=CalibrationMethod.MinMax,
+                    calibration_cache_path=str(cache) if cache else None)
+
+
+def chunks(model_path: Path, feeds: list[dict]) -> np.ndarray:
+    import onnxruntime as ort
+
+    sess = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+    return np.stack([sess.run(["actions"], f)[0][0] for f in feeds])
+
+
+def knee(points: list[tuple[float, float]]) -> int:
+    """Index of the point closest to (min, min) after scaling each objective to [0, 1]."""
+    p = np.asarray(points, dtype=float)
+    span = np.where(np.ptp(p, axis=0) > 0, np.ptp(p, axis=0), 1.0)
+    return int(np.argmin(np.linalg.norm((p - p.min(axis=0)) / span, axis=1)))
+
+
+def _export_dir(src_dir: Path, model: Path, dst: Path) -> None:
+    dst.mkdir(parents=True, exist_ok=True)
+    shutil.copy(model, dst / "policy.onnx")
+    shutil.copy(src_dir / "norm.json", dst / "norm.json")
+
+
+def search(fp32_dir: Path, frames: Path, out: Path, trials: int = 60, bench_runs: int = 100,
+           seed: int = 0) -> dict:
+    import optuna
+
+    from viewshift.edge_frames import load
+
+    fp32_dir, out = Path(fp32_dir), Path(out)
+    model = fp32_dir / "policy.onnx"
+    norm = json.loads((fp32_dir / "norm.json").read_text())
+    calib = [numpy_pre(o, norm) for o in load(frames, "calib")]
+    held = [numpy_pre(o, norm) for o in load(frames, "held")]
+    ref = chunks(model, held)
+    names = sorted(node_groups(model))
+    work = Path(tempfile.mkdtemp(prefix="vs-quant-"))
+    cache = work / "calib_ranges.json"
+    records = []
+
+    def evaluate(fp32: set[str], path: Path) -> tuple[float, float]:
+        quantize(model, path, fp32, calib, cache)
+        mse = float(np.mean((chunks(path, held) - ref) ** 2))
+        return mse, bench(path, threads=1, warmup=10, runs=bench_runs)["p50_ms"]
+
+    def objective(trial):
+        fp32 = {g for g in names if trial.suggest_categorical(f"fp32_{g}", [False, True])}
+        path = work / f"trial_{trial.number}.onnx"
+        mse, p50 = evaluate(fp32, path)
+        records.append({"trial": trial.number, "fp32_groups": sorted(fp32), "mse": mse,
+                        "p50_ms_1t": p50, "bytes": path.stat().st_size})
+        print(json.dumps(records[-1]), flush=True)
+        return mse, p50
+
+    study = optuna.create_study(directions=["minimize", "minimize"],
+                                sampler=optuna.samplers.NSGAIIISampler(seed=seed))
+    study.enqueue_trial({f"fp32_{g}": False for g in names})  # full INT8 is always trial 0
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    study.optimize(objective, n_trials=trials)
+    front = sorted({t.number for t in study.best_trials})
+    pts = [(records[i]["mse"], records[i]["p50_ms_1t"]) for i in front]
+    k = front[knee(pts)]
+    out.mkdir(parents=True, exist_ok=True)
+    _export_dir(fp32_dir, work / "trial_0.onnx", out / "int8_full")
+    _export_dir(fp32_dir, work / f"trial_{k}.onnx", out / "int8_knee")
+    result = {"groups": {g: len(v) for g, v in node_groups(model).items()}, "trials": records,
+              "pareto": front, "knee": k, "full_int8": 0, "fp32_p50_ms_1t":
+              bench(model, threads=1, warmup=10, runs=bench_runs)["p50_ms"],
+              "n_calib": len(calib), "n_held": len(held), "sampler": f"NSGAIIISampler(seed={seed})",
+              "bench_runs": bench_runs}
+    shutil.rmtree(work)
+    return result
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--onnx", type=Path, required=True, help="FP32 export dir")
+    ap.add_argument("--frames", type=Path, required=True)
+    ap.add_argument("--trials", type=int, default=60)
+    ap.add_argument("--out", type=Path, required=True, help="where int8_full/ and int8_knee/ go")
+    ap.add_argument("--json", type=Path, required=True, help="pareto.json path")
+    a = ap.parse_args()
+    r = search(a.onnx, a.frames, a.out, a.trials)
+    a.json.parent.mkdir(parents=True, exist_ok=True)
+    a.json.write_text(json.dumps(r, indent=1) + "\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -80,3 +80,54 @@ def test_check_detects_edit(tmp_path):
 def test_check_without_a_table_fails(tmp_path):
     (tmp_path / "README.md").write_text("no table")
     assert check_readme(tmp_path / "README.md", {"main_table": "| a |\n"}) != []
+
+
+def _edge(root):
+    from viewshift.report import EDGE_VIEWS
+
+    edge = root / "edge"
+    for name, p50 in (("fp32", 150.0), ("int8_knee", 60.0)):
+        (edge / f"eval_{name}").mkdir(parents=True)
+        (edge / f"bench_{name}.json").write_text(json.dumps(
+            {"bytes": 137_000_000 if name == "fp32" else 40_000_000,
+             "results": [{"threads": 1, "p50_ms": p50, "p99_ms": 200.0},
+                         {"threads": 4, "p50_ms": p50 / 2, "p99_ms": 100.0}]}))
+        with open(edge / f"eval_{name}" / "episodes.jsonl", "w") as f:
+            for v in sorted(EDGE_VIEWS):
+                for t in range(10):
+                    f.writelines(json.dumps({"view": v, "task_id": t, "init_id": i,
+                                            "success": i < 9}) + "\n" for i in range(10))
+    return edge
+
+
+def test_edge_table_from_fixture(tmp_path):
+    from viewshift.report import edge_table
+
+    rows = edge_table(_edge(tmp_path)).splitlines()
+    assert len(rows) == 4  # header, rule, fp32, knee (no full-INT8 bench in the fixture)
+    assert rows[2] == ("| A4, ONNX | FP32 | 137.0 | 150 / 200 | 75 / 100 | 5.0 | "
+                       "90.0 (87.1–92.3) |")
+    assert rows[3].startswith("| A4, ONNX | INT8, knee of the search | 40.0 | 60 / 200 |")
+
+
+def test_edge_table_absent_without_bench(tmp_path):
+    from viewshift.report import edge_table
+
+    assert edge_table(tmp_path / "edge") is None
+
+
+def test_check_covers_edge_table(tmp_path):
+    from viewshift.report import edge_table
+
+    res = _results(tmp_path / "results")
+    _edge(res)
+    out = tmp_path / "fig"
+    main(["--results", str(res), "--out", str(out)])
+    readme = tmp_path / "README.md"
+    readme.write_text("<!-- table:main_table -->\n" + (out / "main_table.md").read_text()
+                      + "<!-- /table -->\n")
+    with pytest.raises(SystemExit):  # edge table missing from the README
+        main(["--results", str(res), "--check", str(readme)])
+    readme.write_text(readme.read_text() + "<!-- table:edge_table -->\n"
+                      + edge_table(res / "edge") + "<!-- /table -->\n")
+    main(["--results", str(res), "--check", str(readme)])
