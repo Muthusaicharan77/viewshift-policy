@@ -13,4 +13,6 @@
   Part 1 is told `--steps=60000` and `viewshift.train --stop-at 30000` ends it once
   `checkpoints/last` points at `030000` (LeRobot moves `last` only after the checkpoint is
   written); part 2 resumes with `--resume`. `--save_freq=30000` keeps one 3 GB checkpoint per arm.
-  A repeated lerobot flag overrides the earlier one.
+  A repeated lerobot flag overrides the earlier one. On Kaggle's T4 it ran at 1.9 steps/s
+  (the 1.06 steps/s estimate came from synthetic batches), so 60,000 steps take about 8.8 h and
+  would fit one session; the split stays as a fallback.
