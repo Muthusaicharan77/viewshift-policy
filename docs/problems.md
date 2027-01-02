@@ -111,8 +111,15 @@ Update it whenever something breaks or a result misses its target.
   calibration frames before computing ranges (an estimated 3 GB, with 3 GB free next to other
   jobs). A second problem waited behind it: the search kept all 60 trial models (3-4 GB) on a disk
   with 1.9 GB free.
-- **Fix:** ranges every 16 frames (`CalibMaxIntermediateOutputs=16`); each trial's model is
-  deleted once measured, and the two kept models are rebuilt at the end from the cached ranges
+- **First fix, dropped:** ranges every 16 frames (`CalibMaxIntermediateOutputs=16`). The second
+  attempt on the Pi still stalled it (restart before the first trial), and on Kaggle the option
+  failed with "No data is collected": in onnxruntime 1.32 (`calibrate.py`, `collect_data`) each
+  full batch is cleared without computing its ranges, so only the frames left after the last full
+  batch would be used.
+- **Fix:** calibration runs on Kaggle (30 GB) on all 256 frames at once, from the exact ONNX file
+  made on the Pi (private dataset `viewshift-policy-edge-models`, checked by SHA-256), and saves
+  the ranges; the Pi's search reuses them, so each trial there only quantises, runs the 512 error
+  frames (2 threads) and times the model. Each trial's model is deleted once measured, and the two kept models are rebuilt at the end from the cached ranges
   (checked: same size as the trial). The search runs under `systemd-run --user --scope -p
   MemoryMax=4G`, so it is killed instead of starving the Pi. Working files live in
   `~/viewshift-edge`, not /tmp.

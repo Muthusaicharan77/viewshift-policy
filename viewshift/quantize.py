@@ -81,10 +81,10 @@ def quantize(model_path: Path, out_path: Path, fp32_groups: set[str],
                     op_types_to_quantize=list(QUANT_OPS), per_channel=True,
                     activation_type=QuantType.QInt8, weight_type=QuantType.QInt8,
                     nodes_to_exclude=exclude, calibrate_method=CalibrationMethod.MinMax,
-                    calibration_cache_path=str(cache) if cache else None,
-                    # Ranges every 16 frames: holding every tensor of all frames ran the Pi
-                    # out of memory (docs/problems.md 19).
-                    extra_options={"CalibMaxIntermediateOutputs": 16})
+                    # All frames at once: CalibMaxIntermediateOutputs in onnxruntime 1.32 drops
+                    # each full batch without using it (docs/problems.md 19). This needs several
+                    # GB for A4, so calibration runs on Kaggle, not the Pi.
+                    calibration_cache_path=str(cache) if cache else None)
 
 
 def chunks(model_path: Path, feeds: list[dict], threads: int | None = None) -> np.ndarray:
