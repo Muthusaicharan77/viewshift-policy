@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-from viewshift.bench import bench
+from viewshift.bench import bench, machine
 from viewshift.onnx_io import numpy_pre
 
 QUANT_OPS = ("Conv", "MatMul", "Gemm")
@@ -179,7 +179,7 @@ def search(fp32_dir: Path, frames: Path, out: Path, trials: int = 60, bench_runs
               bench(model, threads=1, warmup=10, runs=bench_runs)["p50_ms"],
               "calibration": f"cache {Path(given).name}" if given else f"{len(calib)} frames",
               "n_held": len(held), "sampler": f"NSGAIIISampler(seed={seed})",
-              "bench_runs": bench_runs}
+              "bench_runs": bench_runs, "search_machine": machine(), "eval_threads": threads}
     shutil.rmtree(work)
     return result
 
@@ -192,6 +192,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, help="where int8_full/ and int8_knee/ go")
     ap.add_argument("--json", type=Path, help="pareto.json path")
     ap.add_argument("--cache", type=Path, help="calibration ranges from --calibrate-only")
+    ap.add_argument("--threads", type=int, default=2, help="threads for the error frames")
     ap.add_argument("--calibrate-only", type=Path, metavar="CACHE",
                     help="only compute calibration ranges into CACHE")
     a = ap.parse_args()
@@ -200,7 +201,7 @@ def main() -> None:
         return
     if not (a.out and a.json):
         ap.error("--out and --json are needed for the search")
-    r = search(a.onnx, a.frames, a.out, a.trials, cache=a.cache)
+    r = search(a.onnx, a.frames, a.out, a.trials, cache=a.cache, threads=a.threads)
     a.json.parent.mkdir(parents=True, exist_ok=True)
     a.json.write_text(json.dumps(r, indent=1) + "\n")
 
