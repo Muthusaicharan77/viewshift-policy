@@ -123,7 +123,42 @@ Update it whenever something breaks or a result misses its target.
   (checked: same size as the trial). The search runs under `systemd-run --user --scope -p
   MemoryMax=4G`, so it is killed instead of starving the Pi. Working files live in
   `~/viewshift-edge`, not /tmp.
-- **Status:** re-run in progress.
+- **Third restart (2027-01-02):** a 2-trial test with the cached ranges (no calibration, 4 GB
+  cap, no swap) also ended in a restart before its first trial. So memory is not the cause.
+  Facts: each restart came 10-15 minutes into sustained all-core load, while short runs (export,
+  parity, brief timing) never failed; systemd runs the hardware watchdog (restart after 1 min
+  without response); the firmware reports the power supply did not offer 5 A
+  (`usb_max_current_enable=0`); 5.15 V and 47 °C at idle, fan present. Logs of the failed boots
+  were not kept. Best guess: power or heat under sustained load; not confirmed.
+- **Decision (his, 2027-01-02):** the whole search runs on a Kaggle CPU (`scripts/33_edge_search.sh`),
+  with its latency objective measured there; the Pi only times the final models (FP32, full INT8,
+  knee) in short runs with pauses between them. The Pi latencies in the edge table are still
+  measured on the Pi.
+- **New evidence (2027-01-02):** after the third restart the kernel logged "Undervoltage
+  detected" twice (14:17, no heavy job running) and `vcgencmd get_throttled` went from 0x0 to
+  0x50000 (under-voltage and throttling have occurred). The power supply is now the main
+  suspect. Single-thread timing runs of 100 inferences after that raised no new events.
+- **Status:** worked around; the restart cause on the Pi is open (most likely the power supply).
+
+### 20. The search's latency objective does not transfer from x86 to the Pi
+
+- **Problem:** the Kaggle search (problem 19) measured latency on a 4-core Intel Xeon @ 2.20 GHz.
+  There every INT8 model was slower than FP32: FP32 64 ms, full INT8 134 ms, fastest mixed model
+  67 ms (p50, 1 thread). On the Pi (Cortex-A76) it is the other way round: FP32 139 ms, full INT8
+  46 ms, the search's knee (trial 31) 121 ms. So the knee the search picked is close to the worst
+  choice for the Pi.
+- **Cause:** onnxruntime's INT8 kernels on that Xeon are slower than its FP32 ones, while the
+  A76's int8 dot-product instructions make them faster; measured on both machines, the reason on
+  the Xeon not traced further. The MSE objective does not depend on the machine.
+- **What the search does show:** the error comes almost only from two groups. With the ResNet
+  stem and the input projections in FP32 every trial has MSE 0.0003-0.004; with the stem in INT8
+  it is 0.10-0.12 (full INT8: 0.122).
+- **Fix:** keep the 60 trials and their MSE, replace the latency. One probe model per group (full
+  INT8 with only that group in FP32) is built on Kaggle (`scripts/34_edge_probes.sh`) and timed
+  on the Pi; `viewshift.pi_cost` predicts each trial's Pi latency as full INT8 plus the probes'
+  extra time, and picks the Pareto front and knee again. Trial 31 (measured 121 ms) and FP32
+  (139 ms) check the prediction.
+- **Status:** in progress.
 
 ## Results
 

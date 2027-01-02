@@ -101,3 +101,20 @@ def test_search_with_cache_from_calibrate(tiny, tmp_path):
                cache=tmp_path / "ranges.json")
     assert b["calibration"] == "cache ranges.json"
     assert [t["mse"] for t in a["trials"]] == [t["mse"] for t in b["trials"]]
+
+
+def test_build_from_cache_matches_quantize(tiny, tmp_path):
+    """build() from saved ranges gives the model quantize() makes from the same frames."""
+    import shutil
+
+    from viewshift.quantize import build
+
+    model, feeds = tiny
+    quantize(model, tmp_path / "ref.onnx", {"stem"}, feeds, tmp_path / "ranges.json")
+    ranges = (tmp_path / "ranges.json").read_bytes()
+    build(model.parent, {"stem"}, tmp_path / "built", tmp_path / "ranges.json")
+    assert (tmp_path / "ranges.json").read_bytes() == ranges
+    assert (tmp_path / "built" / "norm.json").exists()
+    np.testing.assert_array_equal(chunks(tmp_path / "built" / "policy.onnx", feeds),
+                                  chunks(tmp_path / "ref.onnx", feeds))
+    shutil.rmtree(tmp_path / "built")

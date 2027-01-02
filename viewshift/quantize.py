@@ -121,6 +121,16 @@ def calibrate(fp32_dir: Path, frames: Path, cache: Path) -> None:
         quantize(fp32_dir / "policy.onnx", Path(d) / "q.onnx", set(), calib, cache)
 
 
+def build(fp32_dir: Path, fp32_groups: set[str], dst: Path, cache: Path) -> None:
+    """One model from saved calibration ranges: dst/policy.onnx and dst/norm.json."""
+    fp32_dir, dst = Path(fp32_dir), Path(dst)
+    with tempfile.TemporaryDirectory() as d:
+        work = Path(d) / "calib_ranges.json"
+        shutil.copy(cache, work)  # quantize_static may rewrite the cache file
+        quantize(fp32_dir / "policy.onnx", Path(d) / "q.onnx", set(fp32_groups), [], work)
+        _export_dir(fp32_dir, Path(d) / "q.onnx", dst)
+
+
 def search(fp32_dir: Path, frames: Path, out: Path, trials: int = 60, bench_runs: int = 100,
            seed: int = 0, cache: Path | None = None, threads: int | None = 2) -> dict:
     """cache: ranges from calibrate(), made elsewhere (calibrating on the Pi stalled it,
@@ -187,17 +197,29 @@ def search(fp32_dir: Path, frames: Path, out: Path, trials: int = 60, bench_runs
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--onnx", type=Path, required=True, help="FP32 export dir")
-    ap.add_argument("--frames", type=Path, required=True)
+    ap.add_argument("--frames", type=Path, help="frames.npz (search and --calibrate-only)")
     ap.add_argument("--trials", type=int, default=60)
     ap.add_argument("--out", type=Path, help="where int8_full/ and int8_knee/ go")
     ap.add_argument("--json", type=Path, help="pareto.json path")
     ap.add_argument("--cache", type=Path, help="calibration ranges from --calibrate-only")
     ap.add_argument("--threads", type=int, default=2, help="threads for the error frames")
+    ap.add_argument("--build", action="append", metavar="NAME=GROUP,GROUP",
+                    help="build OUT/NAME with these groups in FP32 (needs --cache); repeatable")
     ap.add_argument("--calibrate-only", type=Path, metavar="CACHE",
                     help="only compute calibration ranges into CACHE")
     a = ap.parse_args()
+    if not a.build and not a.frames:
+        ap.error("--frames is needed for the search and --calibrate-only")
     if a.calibrate_only:
         calibrate(a.onnx, a.frames, a.calibrate_only)
+        return
+    if a.build:
+        if not (a.cache and a.out):
+            ap.error("--build needs --cache and --out")
+        for spec in a.build:
+            name, _, groups = spec.partition("=")
+            build(a.onnx, {g for g in groups.split(",") if g}, a.out / name, a.cache)
+            print(name, sorted(g for g in groups.split(",") if g), flush=True)
         return
     if not (a.out and a.json):
         ap.error("--out and --json are needed for the search")
