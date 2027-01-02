@@ -3,9 +3,14 @@
 # x 10 tasks x 10 inits (500 episodes each), replanning every 10 moves, onnxruntime on the CPU
 # with 1 thread per process.
 OUT=/kaggle/working; mkdir -p $OUT/logs $OUT/eval
-ROOT=$(dirname "$(find /kaggle/input -path '*fp32/policy.onnx' | head -1)")/..
-[ -f "$ROOT/SHA256SUMS" ] || { echo "no edge models attached"; exit 1; }
-(cd "$ROOT" && sha256sum -c SHA256SUMS) || exit 1
+SUMS=$(find /kaggle/input -name SHA256SUMS | head -1); SRC=$(dirname "$SUMS")
+[ -n "$SUMS" ] || { echo "no edge models attached"; exit 1; }
+(cd "$SRC" && sha256sum -c SHA256SUMS) || exit 1
+ROOT=/tmp/edge  # the dataset is flat (<model>_policy.onnx, <model>_norm.json)
+for M in fp32 int8_full int8_knee; do
+  mkdir -p $ROOT/$M && cp "$SRC/${M}_policy.onnx" $ROOT/$M/policy.onnx \
+    && cp "$SRC/${M}_norm.json" $ROOT/$M/norm.json || exit 1
+done
 VIEWS="0,0;-30,0;30,0;-50,0;50,0"
 for M in fp32 int8_full int8_knee; do
   PIDS=()

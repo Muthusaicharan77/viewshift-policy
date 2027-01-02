@@ -81,13 +81,19 @@ def quantize(model_path: Path, out_path: Path, fp32_groups: set[str],
                     op_types_to_quantize=list(QUANT_OPS), per_channel=True,
                     activation_type=QuantType.QInt8, weight_type=QuantType.QInt8,
                     nodes_to_exclude=exclude, calibrate_method=CalibrationMethod.MinMax,
-                    calibration_cache_path=str(cache) if cache else None)
+                    calibration_cache_path=str(cache) if cache else None,
+                    # Ranges every 16 frames: holding every tensor of all frames ran the Pi
+                    # out of memory (docs/problems.md 19).
+                    extra_options={"CalibMaxIntermediateOutputs": 16})
 
 
-def chunks(model_path: Path, feeds: list[dict]) -> np.ndarray:
+def chunks(model_path: Path, feeds: list[dict], threads: int | None = None) -> np.ndarray:
     import onnxruntime as ort
 
-    sess = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+    so = ort.SessionOptions()
+    if threads:
+        so.intra_op_num_threads = threads
+    sess = ort.InferenceSession(str(model_path), so, providers=["CPUExecutionProvider"])
     return np.stack([sess.run(["actions"], f)[0][0] for f in feeds])
 
 
@@ -104,8 +110,21 @@ def _export_dir(src_dir: Path, model: Path, dst: Path) -> None:
     shutil.copy(src_dir / "norm.json", dst / "norm.json")
 
 
+def calibrate(fp32_dir: Path, frames: Path, cache: Path) -> None:
+    """Calibration ranges for every quantisable tensor, saved for search(cache=...)."""
+    from viewshift.edge_frames import load
+
+    fp32_dir = Path(fp32_dir)
+    norm = json.loads((fp32_dir / "norm.json").read_text())
+    calib = [numpy_pre(o, norm) for o in load(frames, "calib")]
+    with tempfile.TemporaryDirectory() as d:
+        quantize(fp32_dir / "policy.onnx", Path(d) / "q.onnx", set(), calib, cache)
+
+
 def search(fp32_dir: Path, frames: Path, out: Path, trials: int = 60, bench_runs: int = 100,
-           seed: int = 0) -> dict:
+           seed: int = 0, cache: Path | None = None, threads: int | None = 2) -> dict:
+    """cache: ranges from calibrate(), made elsewhere (calibrating on the Pi stalled it,
+    docs/problems.md 19); without it they are computed here from the frames' calib set."""
     import optuna
 
     from viewshift.edge_frames import load
@@ -113,17 +132,20 @@ def search(fp32_dir: Path, frames: Path, out: Path, trials: int = 60, bench_runs
     fp32_dir, out = Path(fp32_dir), Path(out)
     model = fp32_dir / "policy.onnx"
     norm = json.loads((fp32_dir / "norm.json").read_text())
-    calib = [numpy_pre(o, norm) for o in load(frames, "calib")]
+    calib = [] if cache else [numpy_pre(o, norm) for o in load(frames, "calib")]
     held = [numpy_pre(o, norm) for o in load(frames, "held")]
-    ref = chunks(model, held)
+    ref = chunks(model, held, threads)
     names = sorted(node_groups(model))
-    work = Path(tempfile.mkdtemp(prefix="vs-quant-"))
+    work = Path(tempfile.mkdtemp(prefix="vs-quant-", dir=out.parent if out.parent.exists() else None))
+    given = cache
     cache = work / "calib_ranges.json"
+    if given:
+        shutil.copy(given, cache)
     records = []
 
     def evaluate(fp32: set[str], path: Path) -> tuple[float, float]:
         quantize(model, path, fp32, calib, cache)
-        mse = float(np.mean((chunks(path, held) - ref) ** 2))
+        mse = float(np.mean((chunks(path, held, threads) - ref) ** 2))
         return mse, bench(path, threads=1, warmup=10, runs=bench_runs)["p50_ms"]
 
     def objective(trial):
@@ -132,6 +154,7 @@ def search(fp32_dir: Path, frames: Path, out: Path, trials: int = 60, bench_runs
         mse, p50 = evaluate(fp32, path)
         records.append({"trial": trial.number, "fp32_groups": sorted(fp32), "mse": mse,
                         "p50_ms_1t": p50, "bytes": path.stat().st_size})
+        path.unlink()  # 60 models do not fit the Pi's disk; the kept ones are rebuilt below
         print(json.dumps(records[-1]), flush=True)
         return mse, p50
 
@@ -144,12 +167,18 @@ def search(fp32_dir: Path, frames: Path, out: Path, trials: int = 60, bench_runs
     pts = [(records[i]["mse"], records[i]["p50_ms_1t"]) for i in front]
     k = front[knee(pts)]
     out.mkdir(parents=True, exist_ok=True)
-    _export_dir(fp32_dir, work / "trial_0.onnx", out / "int8_full")
-    _export_dir(fp32_dir, work / f"trial_{k}.onnx", out / "int8_knee")
+    for name, i in (("int8_full", 0), ("int8_knee", k)):
+        path = work / f"{name}.onnx"
+        quantize(model, path, set(records[i]["fp32_groups"]), calib, cache)
+        if path.stat().st_size != records[i]["bytes"]:
+            raise RuntimeError(f"{name}: rebuilt model differs from trial {i}")
+        _export_dir(fp32_dir, path, out / name)
+        path.unlink()
     result = {"groups": {g: len(v) for g, v in node_groups(model).items()}, "trials": records,
               "pareto": front, "knee": k, "full_int8": 0, "fp32_p50_ms_1t":
               bench(model, threads=1, warmup=10, runs=bench_runs)["p50_ms"],
-              "n_calib": len(calib), "n_held": len(held), "sampler": f"NSGAIIISampler(seed={seed})",
+              "calibration": f"cache {Path(given).name}" if given else f"{len(calib)} frames",
+              "n_held": len(held), "sampler": f"NSGAIIISampler(seed={seed})",
               "bench_runs": bench_runs}
     shutil.rmtree(work)
     return result
@@ -160,10 +189,18 @@ def main() -> None:
     ap.add_argument("--onnx", type=Path, required=True, help="FP32 export dir")
     ap.add_argument("--frames", type=Path, required=True)
     ap.add_argument("--trials", type=int, default=60)
-    ap.add_argument("--out", type=Path, required=True, help="where int8_full/ and int8_knee/ go")
-    ap.add_argument("--json", type=Path, required=True, help="pareto.json path")
+    ap.add_argument("--out", type=Path, help="where int8_full/ and int8_knee/ go")
+    ap.add_argument("--json", type=Path, help="pareto.json path")
+    ap.add_argument("--cache", type=Path, help="calibration ranges from --calibrate-only")
+    ap.add_argument("--calibrate-only", type=Path, metavar="CACHE",
+                    help="only compute calibration ranges into CACHE")
     a = ap.parse_args()
-    r = search(a.onnx, a.frames, a.out, a.trials)
+    if a.calibrate_only:
+        calibrate(a.onnx, a.frames, a.calibrate_only)
+        return
+    if not (a.out and a.json):
+        ap.error("--out and --json are needed for the search")
+    r = search(a.onnx, a.frames, a.out, a.trials, cache=a.cache)
     a.json.parent.mkdir(parents=True, exist_ok=True)
     a.json.write_text(json.dumps(r, indent=1) + "\n")
 

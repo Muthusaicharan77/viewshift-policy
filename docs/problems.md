@@ -59,7 +59,10 @@ Update it whenever something breaks or a result misses its target.
 - **Seen:** 1.06 steps/s, about 15.7 h for 60,000 steps.
 - **Plan:** split each arm over two runs and resume from the checkpoint. Resuming was tested with ACT
   only. Checkpoints of about 3.3 GB each also have to fit in Kaggle's 20 GB output.
-- **Status:** planned, not tried.
+- **Outcome (2026-12-29):** the split worked (D1, D2: 30k, then resumed to 60k). On real batches
+  training ran at 1.9 steps/s (the 1.06 came from synthetic batches), about 8.8 h for 60k steps,
+  so one session would have been enough.
+- **Status:** solved.
 
 ### 9. The Raspberry Pi's disk was full
 - **Seen:** 0 bytes free while installing the environment.
@@ -99,6 +102,21 @@ Update it whenever something breaks or a result misses its target.
 - **Fix:** two arms train per session, one on each GPU, because a session counts once. A4 was
   trained next to A1 before A1 had passed its check, which risked a retrain.
 - **Status:** ongoing. That retrain is now needed, because of problem 17.
+
+### 19. The INT8 search took the Pi down
+- **Seen (2026-12-29):** about 10 minutes into the first INT8 search on the Pi, the Pi restarted;
+  everything in /tmp (A4's weights, the ONNX export, the frames) was gone. The previous boot's
+  log was not kept, so the cause is not confirmed.
+- **Likely cause:** ONNX Runtime's MinMax calibration keeps every intermediate tensor of all 256
+  calibration frames before computing ranges (an estimated 3 GB, with 3 GB free next to other
+  jobs). A second problem waited behind it: the search kept all 60 trial models (3-4 GB) on a disk
+  with 1.9 GB free.
+- **Fix:** ranges every 16 frames (`CalibMaxIntermediateOutputs=16`); each trial's model is
+  deleted once measured, and the two kept models are rebuilt at the end from the cached ranges
+  (checked: same size as the trial). The search runs under `systemd-run --user --scope -p
+  MemoryMax=4G`, so it is killed instead of starving the Pi. Working files live in
+  `~/viewshift-edge`, not /tmp.
+- **Status:** re-run in progress.
 
 ## Results
 

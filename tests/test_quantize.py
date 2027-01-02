@@ -61,3 +61,43 @@ def test_bench_returns_ordered(tiny):
 def test_knee_picks_balanced_point():
     assert knee([(0.0, 10.0), (1.0, 1.0), (10.0, 0.0)]) == 1
     assert knee([(5.0, 5.0)]) == 0
+
+
+def test_search_smoke(tiny, tmp_path):
+    from viewshift.quantize import search
+
+    model, _ = tiny
+    rng = np.random.default_rng(0)
+    z = {}
+    for part, n in (("calib", 6), ("held", 4)):
+        z[f"{part}_front"] = rng.integers(0, 256, (n, 128, 128, 3), dtype=np.uint8)
+        z[f"{part}_wrist"] = rng.integers(0, 256, (n, 128, 128, 3), dtype=np.uint8)
+        z[f"{part}_state"] = rng.normal(size=(n, 8)).astype(np.float32)
+        z[f"{part}_task_id"] = rng.integers(0, 10, n)
+    np.savez(tmp_path / "frames.npz", **z)
+    r = search(model.parent, tmp_path / "frames.npz", tmp_path / "out", trials=3, bench_runs=3)
+    assert [t["trial"] for t in r["trials"]] == [0, 1, 2] and r["trials"][0]["fp32_groups"] == []
+    assert r["knee"] in r["pareto"]
+    for name in ("int8_full", "int8_knee"):
+        assert (tmp_path / "out" / name / "policy.onnx").exists()
+        assert (tmp_path / "out" / name / "norm.json").exists()
+
+
+def test_search_with_cache_from_calibrate(tiny, tmp_path):
+    from viewshift.quantize import calibrate, search
+
+    model, _ = tiny
+    rng = np.random.default_rng(1)
+    z = {}
+    for part, n in (("calib", 6), ("held", 4)):
+        z[f"{part}_front"] = rng.integers(0, 256, (n, 128, 128, 3), dtype=np.uint8)
+        z[f"{part}_wrist"] = rng.integers(0, 256, (n, 128, 128, 3), dtype=np.uint8)
+        z[f"{part}_state"] = rng.normal(size=(n, 8)).astype(np.float32)
+        z[f"{part}_task_id"] = rng.integers(0, 10, n)
+    np.savez(tmp_path / "frames.npz", **z)
+    calibrate(model.parent, tmp_path / "frames.npz", tmp_path / "ranges.json")
+    a = search(model.parent, tmp_path / "frames.npz", tmp_path / "a", trials=2, bench_runs=3)
+    b = search(model.parent, tmp_path / "frames.npz", tmp_path / "b", trials=2, bench_runs=3,
+               cache=tmp_path / "ranges.json")
+    assert b["calibration"] == "cache ranges.json"
+    assert [t["mse"] for t in a["trials"]] == [t["mse"] for t in b["trials"]]
